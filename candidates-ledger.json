@@ -27,6 +27,10 @@
     "reason": "generate failed: HTTP Error 500: Internal Server Error; removed from ollama (rejected, and this pre-flight pulled it)",
     "verdict": "REJECT"
   },
+  "hf.co/agentionai/Qwen3.8-Flash-Next-Gyro-GGUF:IQ4_NL": {
+    "reason": "pull failed: HTTP Error 500: Internal Server Error",
+    "verdict": "REJECT"
+  },
   "hf.co/empero-ai/Qwen3.8-35B-A3B-Distill-GGUF:Q8_0": {
     "reason": "done_reason=length",
     "verdict": "OK"
@@ -51,6 +55,10 @@
     "reason": "pull failed: HTTP Error 500: Internal Server Error",
     "verdict": "REJECT"
   },
+  "hf.co/sakasegawa/Haru-4B-GGUF:F16": {
+    "reason": "generate failed: HTTP Error 500: Internal Server Error; removed from ollama (rejected, and this pre-flight pulled it)",
+    "verdict": "REJECT"
+  },
   "hf.co/sensenova/SenseNova-Loop-9B-GGUF:BF16": {
     "reason": "generate failed: HTTP Error 500: Internal Server Error; removed from ollama (rejected, and this pre-flight pulled it)",
     "verdict": "REJECT"
@@ -73,6 +81,10 @@
   },
   "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q8_0": {
     "reason": "done_reason=stop",
+    "verdict": "OK"
+  },
+  "hf.co/unsloth/Qwen3.5-9B-GGUF:BF16": {
+    "reason": "done_reason=length",
     "verdict": "OK"
   },
   "hf.co/unsloth/flint-GGUF:Q8_0": {
