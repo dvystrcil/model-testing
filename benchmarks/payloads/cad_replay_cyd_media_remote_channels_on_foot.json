@@ -50,6 +50,7 @@
     "measured": "2026-12-05: reference run by cad_replay_score.py --reference in gpu-batch-freecad:0.0.42 / gpu-batch-orcaslicer:0.0.42 (no LCDwiki board STEP in the run, so the assembly's CYD clash check is not run): RESULT OK, 64 checks, slice-check OK, ~77 s FreeCAD."
   },
   "num_ctx": 65536,
-  "num_predict": 16384,
+  "num_predict": 32768,
+  "num_predict_note": "16384 truncated both qwen4:35b-a3b runs on 2026-12-05 (thinking first, then a ~10k-token script); the whole script must fit after the thinking.",
   "temperature": 0.2
 }

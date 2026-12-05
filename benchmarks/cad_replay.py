@@ -46,6 +46,8 @@ PARAMDOC = "vt350/platform/freecad/paramdoc.py"
 # A change this many lines from a reference change still counts as in scope:
 # the same edit may land a line higher or lower, or reword its comment.
 SCOPE_SLACK = 3
+# the end of the last reply, kept per run: what a truncated reply was doing when the cap hit
+TAIL_CHARS = 400
 
 SYSTEM = (
     "You edit FreeCAD Python scripts that model 3D-printed parts. A script builds the part, checks it with "
@@ -270,6 +272,10 @@ def _stats(resp: dict) -> dict:
 def _add(acc: dict, resp: dict) -> None:
     for k, v in _stats(resp).items():
         acc[k] = acc.get(k, 0) + (v or 0)
+    msg = resp.get("message", {})
+    acc["thinking_chars"] = acc.get("thinking_chars", 0) + len(msg.get("thinking") or "")
+    acc["content_chars"] = acc.get("content_chars", 0) + len(msg.get("content") or "")
+    acc["reply_tail"] = ((msg.get("content") or msg.get("thinking") or ""))[-TAIL_CHARS:]
 
 
 def run_once(spec: dict, files: dict, reference: str, chat, model: str) -> dict:

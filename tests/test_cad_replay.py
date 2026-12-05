@@ -398,3 +398,21 @@ def test_score_summary_table():
     ]
     row = cad_replay_score.summary(scored).splitlines()[2]
     assert row == "| channel_fit_agentic | m | 2 | 1/2 | 64/63 (64) | 1/2 | 0/- | 1/2 / 0/2 |"
+
+
+def test_single_shot_records_where_the_tokens_went():
+    """A truncated reply keeps no script; without these a cap eaten by
+    thinking looks the same as a cap eaten by the script (qwen4, 2026-12-05)."""
+    spec, files = toy_spec()
+    chat = fake_chat([{"content": "```python\nA = 2\nB =", "thinking": "x" * 500}])
+    chat_resp = chat
+    r = cad_replay.run_once(spec, files, START, chat_resp, "m")
+    assert r["thinking_chars"] == 500 and r["content_chars"] == len("```python\nA = 2\nB =")
+    assert r["reply_tail"].endswith("B =")
+
+
+def test_reply_tail_is_bounded():
+    spec, files = toy_spec()
+    chat = fake_chat([{"content": "y" * 5000}])
+    r = cad_replay.run_once(spec, files, START, chat, "m")
+    assert len(r["reply_tail"]) == cad_replay.TAIL_CHARS
