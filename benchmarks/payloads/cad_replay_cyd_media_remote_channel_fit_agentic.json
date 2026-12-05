@@ -89,7 +89,8 @@
     "measured": "2026-12-05: reference run by cad_replay_score.py --reference in gpu-batch-freecad:0.0.42 / gpu-batch-orcaslicer:0.0.42 (no LCDwiki board STEP in the run, so the assembly's CYD clash check is not run): RESULT OK, 62 checks, slice-check OK, ~77 s FreeCAD."
   },
   "num_ctx": 98304,
-  "num_predict": 16384,
+  "num_predict": 32768,
+  "num_predict_note": "per turn. 16384 truncated 5 of 12 agentic runs on 2026-12-05 before any tool call or edit (qwen4:35b-a3b 4/4, qwen3.6:35b channels_on_foot 2/2): the model thinks up to ~86k chars in one turn. Thinking is not sent back in the history, so the context only grows by tool results and replies.",
   "temperature": 0.2,
   "max_turns": 16
 }
