@@ -1,0 +1,13 @@
+# Models to re-sweep when the cluster's ollama is upgraded to a release whose
+# notes mention them. Read by bin/resweep-on-upgrade.py, run weekly by
+# .github/workflows/resweep-on-upgrade.yaml.
+#
+# Add a model here when it was swept on day-one ollama support, so later
+# renderer/parser/kernel fixes get measured instead of assumed. Remove it once
+# support has settled. `match` is a case-insensitive regex, word-bounded by
+# the script (a qwen4 watch does not match qwen40 or qwen3.4).
+watch:
+  # First swept 2026-12-04 on 0.40.21, the release that added it
+  # (run 47456732231). Architecture reported as qwen4exp.
+  - model: qwen4:35b-a3b
+    match: 'qwen[ -]?4'

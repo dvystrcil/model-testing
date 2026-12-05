@@ -1,0 +1,96 @@
+name: re-sweep watched models on ollama upgrade
+
+# A model swept on day-one ollama support (qwen4:35b-a3b on 0.40.21) is
+# measured on its first, least-mature build. This re-dispatches model-sweep
+# for it once the CLUSTER's ollama has moved to a release whose notes mention
+# it -- the deployed version is what a sweep runs on, not upstream's latest.
+#
+#   weekly, no GPU: read /api/version; fetch ollama's release notes; run
+#                   bin/resweep-on-upgrade.py over (last-recorded, deployed]
+#                   against benchmarks/resweep-watch.yaml; dispatch
+#                   model-sweep once per matched model.
+#
+# last-version is written only AFTER every dispatch succeeded, so a failed
+# dispatch is retried next week. The first run records the deployed version
+# and sweeps nothing. model-sweep's own concurrency group queues the sweeps
+# behind any running sweep or tool-call probe; this job never touches the GPU.
+
+on:
+  schedule:
+    - cron: '23 16 * * 1'   # Mondays 16:23 UTC (08:23 PST / 09:23 PDT)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Decide and print, but do not dispatch or record'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write   # POST .../workflows/model-sweep.yaml/dispatches
+
+concurrency:
+  group: resweep-on-upgrade
+  cancel-in-progress: false
+
+env:
+  OLLAMA_URL: http://ollama.ollama.svc.cluster.local
+  STATE: /mnt/benchmark-results/resweep
+
+jobs:
+  check:
+    runs-on: model-testing-runner
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.15'
+
+      - name: Install dependencies
+        run: pip install --quiet pyyaml
+
+      - name: Decide
+        id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(curl -fsS --max-time 10 "$OLLAMA_URL/api/version" | jq -r '.version')
+          if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
+            echo "::error::could not read the ollama version"; exit 1
+          fi
+          # 100 releases is months of ollama history; this runs weekly.
+          curl -fsS --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/ollama/ollama/releases?per_page=100" > /tmp/releases.json
+          LAST=$(cat "$STATE/last-version" 2>/dev/null || true)
+          python3 bin/resweep-on-upgrade.py --releases /tmp/releases.json \
+            --watch benchmarks/resweep-watch.yaml --current "$VERSION" \
+            ${LAST:+--last "$LAST"} | tee /tmp/decide.out
+          grep -q '^RESWEEP-CHECK-COMPLETE' /tmp/decide.out || { echo "::error::decision did not complete"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch sweeps and record
+        if: github.event_name == 'schedule' || github.event.inputs.dry_run == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.d.outputs.version }}
+        run: |
+          set -euo pipefail
+          grep '^SWEEP ' /tmp/decide.out | cut -d' ' -f2- | while read -r MODEL; do
+            jq -n --arg m "$MODEL" --arg v "$VERSION" \
+              '{ref: "main", inputs: {model: $m, payload: "all", runs: "1",
+                requester: ("resweep-on-upgrade: ollama " + $v)}}' > /tmp/dispatch.json
+            curl -fsS --max-time 30 -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/model-sweep.yaml/dispatches" \
+              -d @/tmp/dispatch.json
+            echo "dispatched model-sweep for $MODEL on ollama $VERSION"
+          done
+          REC=$(sed -n 's/^RECORD //p' /tmp/decide.out)
+          if [ -n "$REC" ]; then
+            mkdir -p "$STATE"
+            echo "$REC" > "$STATE/last-version"
+            echo "recorded last-version=$REC"
+          fi
