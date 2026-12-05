@@ -26,6 +26,10 @@ from pathlib import Path
 
 import yaml
 
+# importable however this file is loaded (a script, or by path from tests/analyze)
+sys.path.insert(0, str(Path(__file__).parent))
+import cad_replay  # noqa: E402
+
 
 def info(msg: str) -> None:
     ts = datetime.datetime.now(datetime.UTC).strftime("%H:%M:%S")
@@ -239,6 +243,10 @@ def load_payloads(name: str) -> list[dict]:
     elif name == "surgical_edit":
         # Whole-file edits scored by diff, from real dmf drafts (#139).
         files = sorted(PAYLOADS_DIR.glob("surgical_edit_*.json"))
+    elif name == "cad_replay":
+        # FreeCAD part-script replays (#193). Every one is on_demand; naming
+        # the group is the demand, so they are kept below.
+        files = sorted(PAYLOADS_DIR.glob("cad_replay_*.json"))
     else:
         files = list(PAYLOADS_DIR.glob(f"{name}.json"))
         if not files:
@@ -1215,6 +1223,9 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
             snippet_len: int, dry_run: bool, save_responses: bool = False) -> dict | None:
     if spec.get("type") == "agentic":
         return run_agentic_one(spec, ollama_url, model, runs, dry_run)
+    if spec.get("type") == "cad_replay":
+        return cad_replay.run_payload(spec, lambda p: ollama_chat(ollama_url, p), model, runs, dry_run,
+                                      is_timeout=is_timeout)
     if spec.get("type") == "log_triage_replay":
         return run_log_triage_one(spec, ollama_url, model, runs, snippet_len, dry_run,
                                   save_responses)
@@ -1546,7 +1557,9 @@ def main():
     if args.system_prompt:
         info(f"System prompt injection: {args.system_prompt!r}")
         for spec in specs:
-            if spec.get("type") == "agentic":
+            if spec.get("type") == "cad_replay":
+                spec["system"] = f"{spec.get('system', cad_replay.SYSTEM)}\n\n{args.system_prompt}"
+            elif spec.get("type") == "agentic":
                 base = spec.get("system", "You are a Kubernetes configuration assistant.")
                 spec["system"] = f"{base}\n\n{args.system_prompt}"
             else:
