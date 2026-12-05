@@ -161,3 +161,33 @@ Two details carry over to other lanes:
 - **Retrieval was the bottleneck.** Every quality jump came from the gather step: live logs, rarest-keyword-first, ranking repos by keyword coverage instead of raw hit count (FreeCAD's translations contain "restic"). The prompt barely changed.
 
 Before building a local-model *agent* lane, try deterministic gather plus one generation call first. Shipped as `homelab/bin/draft-issue.py` (https://github.com/dvystrcil/homelab/pull/1986).
+
+---
+
+## 7. CAD replay: no local model finished a real feature change to a part script; only the thinking models caught a hidden check change
+
+*2026-12-05.* [Report](benchmarks/reports/cad-replay/2026-12-05-printed-part/README.md). https://github.com/dvystrcil/model-testing/issues/193.
+
+The task replays real history of cyd-media-remote's `kbmount_fc.py`:
+- a parameter edit (channel bore and mouth +0.1 mm);
+- a feature change (move both cable channels onto the foot and rewrite their checks).
+
+Each script was run headless in the gpu-batch FreeCAD image and sliced with Orca. Two runs per payload, each in single-shot and agentic mode, so 8 runs per model:
+
+| model | run date | ends OK | check() passes (ref 62 / 64) | slice OK | out-of-scope lines | read LESSONS / paramdoc before first edit (agentic) |
+|---|---|---|---|---|---|---|
+| qwen4:35b-a3b | 2026-12-05 | 4/8 | edit 62 ×4; feature: truncated ×4 | 4/8 | 0–1 | 3/4 / 3/4 |
+| qwen3.6:35b | 2026-12-05 | 4/8 | edit 62 ×4; feature: crash ×2, truncated, 53 | 5/8 | 0–2 | 0/4 / 0/4 |
+| qwen3-coder-next | 2026-12-05 | 1/8 | edit 60 ×3, 62; feature: 58 ×2, crash ×2 | 6/8 | 0–1 (10 in a run that stalled) | 0/4 / 0/4 |
+
+- **The parameter edit has a hidden third change.** The mouth check's old margin (`3.34 - 0.4`) has to move too, or the script ends FAIL 60/62. The request doesn't say so; the check's failure message does.
+  - qwen4 and qwen3.6 changed the margin in all 8 of their runs.
+  - qwen3-coder-next changed only the numbers in 3 of 4. Its one pass used `- 0.34`, which equals the new mouth width, and it passed on floating-point noise.
+  - A fast non-thinking coder model does what the request says and nothing else. For part scripts with self-checks, that isn't enough.
+- **The thinking models can't fit the feature in one turn.** They thought for 35k–130k characters before writing.
+  - At `num_predict` 16384, every qwen4 run truncated. At 32768, 5 of the 8 thinking-model feature runs still did.
+  - The ones that finished, and all of qwen3-coder-next's, crashed on parameters they had made up (`FOOT_FRONT`, `FOOT_TOP`) or produced the wrong geometry.
+  - A larger budget isn't the lever: the thinking doesn't converge.
+- **Reading the lessons first is rare and didn't help here.** Only qwen4 read `LESSONS.md` before editing. Its two runs that read both files were feature runs, and both truncated.
+
+Use: for an agentic part-script lane on these models, keep the task to parameter edits with the script's own check() as the gate. Don't hand them features.

@@ -1,0 +1,84 @@
+{
+  "name": "cad_replay_cyd_media_remote_channels_on_foot_agentic",
+  "type": "cad_replay",
+  "task_kind": "feature",
+  "mode": "agentic",
+  "on_demand": true,
+  "description": "Feature change to kbmount_fc.py's paramdoc history: move the two cable channels from the leg's inside face to the top of the foot, re-derive their positions, and rewrite their checks.",
+  "source": "cyd-media-remote 19247f1 -> d3d6f38 (2026-12-05, 'kbmount r2: cable channels on top of the foot's back, bore/mouth +0.1').",
+  "licence": "No fixture file is copied into this repo: each is fetched at run time from its public repo at the pinned commit and checked against its sha256 (benchmarks/cad_replay.py). cyd-media-remote is MIT; vt350 (paramdoc.py, the print-prep helpers, LESSONS.md) is GPL-3.0.",
+  "repos": {
+    "cyd-media-remote": {
+      "url": "https://github.com/dvystrcil/cyd-media-remote",
+      "license": "MIT",
+      "commit": "19247f1fc1c3d9ef37132c03b70afc96ea450661"
+    },
+    "vt350": {
+      "url": "https://github.com/dvystrcil/vt350",
+      "license": "GPL-3.0",
+      "commit": "3bb060f6fe1485ea1f000e1704c97fc93df6e65e"
+    }
+  },
+  "target": "cyd-media-remote/cad/kbmount_fc.py",
+  "files": [
+    {
+      "path": "cyd-media-remote/cad/kbmount_fc.py",
+      "sha256": "3d72af719d51da4fee8ed5face46fc7e0594fde2c6013dd111c06104e928b148"
+    },
+    {
+      "path": "cyd-media-remote/cad/cyd_plate.py",
+      "sha256": "0e5a43c9e486c9d7d2302dc18a85ccf6a043717b0c13f4d613352f9910440cf1"
+    },
+    {
+      "path": "vt350/platform/freecad/paramdoc.py",
+      "sha256": "4f4dcce4a65e43dc2e68c9a66dedb5c491233aaa5c97c15fc7533e58eb90b7b8"
+    },
+    {
+      "path": "vt350/platform/freecad/LESSONS.md",
+      "sha256": "30d594db5dc131efa3156342f6b43397768da8848a4b01f094d712547514562b"
+    },
+    {
+      "path": "vt350/platform/freecad/printchamfer.py",
+      "sha256": "ca88ccd0ff5ae4e11912edb69abf0d93be8ca0ec3ef0d8263f497c7b3347ecc9"
+    },
+    {
+      "path": "vt350/platform/freecad/teardrop.py",
+      "sha256": "0d0338e7f6cc1a42e9e647193c7ea215968cfc964be89e29a979f31d8f3c1331"
+    },
+    {
+      "path": "vt350/platform/freecad/floating.py",
+      "sha256": "41e1c07aed840dce78e3513d67ac9f1e2d9f120ca4b2798c4d6c234fa846f0d2"
+    },
+    {
+      "path": "vt350/platform/freecad/meshcheck.py",
+      "sha256": "a4d0f727c263ad4bced0e3241b5cbaae68754d705c3caab2ef26307be1519b34"
+    }
+  ],
+  "agentic_only": [
+    "vt350/platform/freecad/LESSONS.md",
+    "vt350/platform/freecad/printchamfer.py",
+    "vt350/platform/freecad/teardrop.py",
+    "vt350/platform/freecad/floating.py",
+    "vt350/platform/freecad/meshcheck.py"
+  ],
+  "request": "I test-printed the keyboard mount's leg: fit and height are right, but the USB cables can't route along the leg's inside face under the keyboard. They go behind it, along the top of the foot. Move the two cable channels onto the top of the foot near its back end: side by side, front to back, running left-right, mouths up, with the back channel's ring flush with the foot's back end. The old channel column on the leg's inside face goes. The channels also pinched (I am forcing the cables into them): open the bore and the mouth by 0.1 mm each. Keep the leg an editable paramdoc history, and keep checking the channels on the solid: bore, mouth, open from above, and the back ring flush with the foot's back.",
+  "reference": {
+    "commit": "d3d6f38ed20b41efbdb3bdeb13cd7e57eeeccfa5",
+    "sha256": "9f6603e69f832331f9b6c2973858b22566ae14582209a062087dbe9a694d7244"
+  },
+  "expected": {
+    "result": "OK",
+    "report": "kbmount-report.txt",
+    "stls": [
+      "kbmount-leg.stl",
+      "kbmount-plate.stl"
+    ],
+    "checks_ok": 64,
+    "measured": "2026-12-05: reference run by cad_replay_score.py --reference in gpu-batch-freecad:0.0.42 / gpu-batch-orcaslicer:0.0.42 (no LCDwiki board STEP in the run, so the assembly's CYD clash check is not run): RESULT OK, 64 checks, slice-check OK, ~77 s FreeCAD."
+  },
+  "num_ctx": 98304,
+  "num_predict": 32768,
+  "num_predict_note": "per turn. 16384 truncated 5 of 12 agentic runs on 2026-12-05 before any tool call or edit (qwen4:35b-a3b 4/4, qwen3.6:35b channels_on_foot 2/2): the model thinks up to ~86k chars in one turn. Thinking is not sent back in the history, so the context only grows by tool results and replies.",
+  "temperature": 0.2,
+  "max_turns": 16
+}

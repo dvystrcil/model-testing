@@ -1,0 +1,56 @@
+{
+  "name": "cad_replay_cyd_media_remote_channels_on_foot",
+  "type": "cad_replay",
+  "task_kind": "feature",
+  "mode": "single_shot",
+  "on_demand": true,
+  "description": "Feature change to kbmount_fc.py's paramdoc history: move the two cable channels from the leg's inside face to the top of the foot, re-derive their positions, and rewrite their checks.",
+  "source": "cyd-media-remote 19247f1 -> d3d6f38 (2026-12-05, 'kbmount r2: cable channels on top of the foot's back, bore/mouth +0.1').",
+  "licence": "No fixture file is copied into this repo: each is fetched at run time from its public repo at the pinned commit and checked against its sha256 (benchmarks/cad_replay.py). cyd-media-remote is MIT; vt350 (paramdoc.py, the print-prep helpers, LESSONS.md) is GPL-3.0.",
+  "repos": {
+    "cyd-media-remote": {
+      "url": "https://github.com/dvystrcil/cyd-media-remote",
+      "license": "MIT",
+      "commit": "19247f1fc1c3d9ef37132c03b70afc96ea450661"
+    },
+    "vt350": {
+      "url": "https://github.com/dvystrcil/vt350",
+      "license": "GPL-3.0",
+      "commit": "3bb060f6fe1485ea1f000e1704c97fc93df6e65e"
+    }
+  },
+  "target": "cyd-media-remote/cad/kbmount_fc.py",
+  "files": [
+    {
+      "path": "cyd-media-remote/cad/kbmount_fc.py",
+      "sha256": "3d72af719d51da4fee8ed5face46fc7e0594fde2c6013dd111c06104e928b148"
+    },
+    {
+      "path": "cyd-media-remote/cad/cyd_plate.py",
+      "sha256": "0e5a43c9e486c9d7d2302dc18a85ccf6a043717b0c13f4d613352f9910440cf1"
+    },
+    {
+      "path": "vt350/platform/freecad/paramdoc.py",
+      "sha256": "4f4dcce4a65e43dc2e68c9a66dedb5c491233aaa5c97c15fc7533e58eb90b7b8"
+    }
+  ],
+  "request": "I test-printed the keyboard mount's leg: fit and height are right, but the USB cables can't route along the leg's inside face under the keyboard. They go behind it, along the top of the foot. Move the two cable channels onto the top of the foot near its back end: side by side, front to back, running left-right, mouths up, with the back channel's ring flush with the foot's back end. The old channel column on the leg's inside face goes. The channels also pinched (I am forcing the cables into them): open the bore and the mouth by 0.1 mm each. Keep the leg an editable paramdoc history, and keep checking the channels on the solid: bore, mouth, open from above, and the back ring flush with the foot's back.",
+  "reference": {
+    "commit": "d3d6f38ed20b41efbdb3bdeb13cd7e57eeeccfa5",
+    "sha256": "9f6603e69f832331f9b6c2973858b22566ae14582209a062087dbe9a694d7244"
+  },
+  "expected": {
+    "result": "OK",
+    "report": "kbmount-report.txt",
+    "stls": [
+      "kbmount-leg.stl",
+      "kbmount-plate.stl"
+    ],
+    "checks_ok": 64,
+    "measured": "2026-12-05: reference run by cad_replay_score.py --reference in gpu-batch-freecad:0.0.42 / gpu-batch-orcaslicer:0.0.42 (no LCDwiki board STEP in the run, so the assembly's CYD clash check is not run): RESULT OK, 64 checks, slice-check OK, ~77 s FreeCAD."
+  },
+  "num_ctx": 65536,
+  "num_predict": 32768,
+  "num_predict_note": "16384 truncated both qwen4:35b-a3b runs on 2026-12-05 (thinking first, then a ~10k-token script); the whole script must fit after the thinking.",
+  "temperature": 0.2
+}
