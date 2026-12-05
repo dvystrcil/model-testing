@@ -1,0 +1,41 @@
+topic: cad-replay
+date: 2026-12-05
+slug: printed-part
+title: CAD replay — three local models editing a real part script (cyd-media-remote kbmount_fc.py)
+trigger: printed-part skill evaluation, model-testing#193
+method: 4 on-demand cad_replay payloads (parameter edit + feature, single_shot + agentic) × 3 models × 2 runs; scripts run headless in gpu-batch-freecad:0.0.42 and sliced in gpu-batch-orcaslicer:0.0.42 by benchmarks/cad_replay_score.py
+hardware: in-cluster ollama 0.40.21; scoring on the laptop's docker
+models:
+  - qwen4:35b-a3b
+  - qwen3.6:35b
+  - qwen3-coder-next:latest
+payloads:
+  - cad_replay_cyd_media_remote_channel_fit
+  - cad_replay_cyd_media_remote_channel_fit_agentic
+  - cad_replay_cyd_media_remote_channels_on_foot
+  - cad_replay_cyd_media_remote_channels_on_foot_agentic
+outcome:
+  winner: "none for the feature change (0/24 runs end OK); for parameter edits the thinking models (qwen4:35b-a3b, qwen3.6:35b) 4/4 each, qwen3-coder-next 1/4"
+  evidence:
+    - "ends OK over 8 runs: qwen4 4/8, qwen3.6 4/8, qwen3-coder-next 1/8"
+    - "slice OK: qwen4 4/8, qwen3.6 5/8, qwen3-coder-next 6/8"
+    - "margin trap: qwen3-coder-next changed only the numbers in 3/4 channel_fit runs (FAIL 60/62)"
+    - "feature runs: 5/8 thinking-model runs truncated at 32k output (100k+ chars of thinking in one turn); the rest crashed on made-up names or failed checks"
+    - "read LESSONS.md before the first edit: qwen4 3/4 agentic runs, others 0/4"
+  action_taken:
+    - "num_predict raised 16384 -> 32768 for both modes during the sweep (commits 982de09, 98a89c7)"
+raw_artifacts:
+  - raw/sweep_20261205T083710Z.jsonl
+  - raw/sweep_20261205T094511Z.jsonl
+  - raw/sweep_20261205T104933Z.jsonl
+  - raw/sweep_20261205T113210Z.jsonl
+  - raw/sweep_20261205T113534Z.jsonl
+  - raw/sweep_20261205T120820Z.jsonl
+  - raw/scores.jsonl
+  - raw/summary.md
+  - raw/NOTICE
+links:
+  related_issues:
+    - https://github.com/dvystrcil/model-testing/issues/193
+    - https://github.com/dvystrcil/model-testing/pull/194
+  related_commits: []

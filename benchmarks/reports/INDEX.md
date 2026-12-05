@@ -3,6 +3,16 @@
 Auto-curated catalog of all evaluation reports in this directory.
 Newest first within each topic.
 
+## cad-replay
+
+Local models editing real FreeCAD part scripts, run and sliced in the gpu-batch images. Payloads `cad_replay_*` (on demand); scorer `benchmarks/cad_replay_score.py`.
+
+- [2026-12-05 — printed-part](cad-replay/2026-12-05-printed-part/README.md)
+  cyd-media-remote `kbmount_fc.py`: parameter edit + feature, single-shot + agentic, qwen4:35b-a3b / qwen3.6:35b /
+  qwen3-coder-next, 2 runs → ends OK 4/8, 4/8, 1/8. **No model completed the feature change (0/24).** The thinking models
+  saw the parameter edit's hidden check-margin change 4/4 each, qwen3-coder-next 1/4. Thinking truncated 5/8 feature runs at 32k.
+  Only qwen4 read LESSONS.md before editing (3/4). (model-testing#193)
+
 ## issue-intake
 
 Idea/todo → GitHub issue on the local model, so issue intake stops costing Claude tokens. Shipped as `homelab/bin/draft-issue.py`; see `homelab/architecture/issue-intake.md`.
