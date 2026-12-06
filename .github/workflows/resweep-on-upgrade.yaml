@@ -80,7 +80,7 @@ jobs:
           set -euo pipefail
           grep '^SWEEP ' /tmp/decide.out | cut -d' ' -f2- | while read -r MODEL; do
             jq -n --arg m "$MODEL" --arg v "$VERSION" \
-              '{ref: "main", inputs: {model: $m, payload: "all", runs: "1",
+              '{ref: "main", inputs: {model: $m, payload: "all", runs: "3",
                 requester: ("resweep-on-upgrade: ollama " + $v)}}' > /tmp/dispatch.json
             curl -fsS --max-time 30 -X POST \
               -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \

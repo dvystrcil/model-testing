@@ -16,9 +16,9 @@ on:
         required: false
         default: 'all'
       runs:
-        description: 'Runs per model/payload pair'
+        description: 'Runs per model/payload pair. 3 by default: at 1 a single sample decides each cell and can reverse a ranking between models (#200).'
         required: false
-        default: '1'
+        default: '3'
       system_prompt:
         description: 'Extra text appended to the system message of every payload (leave blank for none)'
         required: false
@@ -152,7 +152,7 @@ jobs:
           # identifies it.
           # cad_replay.py (#193) is the harness for the cad_replay payloads.
           HARNESS_HASH=$(sha256sum benchmarks/run_benchmark.py benchmarks/cad_replay.py | sha256sum | cut -c1-16)
-          RUNS="${{ github.event.inputs.runs || '1' }}"
+          RUNS="${{ github.event.inputs.runs || '3' }}"
           MODEL="${{ github.event.inputs.model || 'all' }}"
           SYSPROMPT_HASH=$(echo -n "${{ github.event.inputs.system_prompt }}" | sha256sum | cut -c1-8)
           # v2 salt: every pre-existing entry is discarded. Entries
@@ -228,7 +228,7 @@ jobs:
         run: |
           ARGS=(--ollama "$OLLAMA_URL"
                 --payload "${{ matrix.payload }}"
-                --runs "${{ github.event.inputs.runs || '1' }}")
+                --runs "${{ github.event.inputs.runs || '3' }}")
           [ -n "${{ github.event.inputs.model }}" ] && \
             ARGS+=(--model "${{ github.event.inputs.model }}")
           [ -n "${{ github.event.inputs.system_prompt }}" ] && \
@@ -408,7 +408,7 @@ jobs:
             echo "  sweep_id:   ${SWEEP_RUN_ID}"
             echo "  model:      ${{ github.event.inputs.model || 'all' }}"
             echo "  payload:    ${{ github.event.inputs.payload || 'all' }}"
-            echo "  runs:       ${{ github.event.inputs.runs || '1' }}"
+            echo "  runs:       ${{ github.event.inputs.runs || '3' }}"
             echo "  requester:  ${{ github.event.inputs.requester || 'operator' }}"
             echo "-->"
             echo
