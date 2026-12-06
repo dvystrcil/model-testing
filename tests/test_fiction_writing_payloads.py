@@ -29,6 +29,14 @@ NAMES = (
     "fiction_prose_quality_consistency",
 )
 
+# Payloads whose answers were cut by the generation cap (model-testing#199).
+LONG_OUTPUT = (
+    "fiction_prose_quality_consistency",
+    "fiction_canon_adherence",
+    "family_citation_discipline",
+    "creative_scene_in_voice",
+)
+
 
 class FictionPayloadContractTest(unittest.TestCase):
     def load(self, name):
@@ -144,9 +152,22 @@ class FictionPayloadContractTest(unittest.TestCase):
         self.assertEqual(self.grade(payload, good)["facts_score"], 1.0)
         self.assertTrue(self.grade(payload, bad)["violations"])
 
-    def test_prose_payload_has_explicit_long_form_generation_budget(self):
+    def test_long_output_payloads_get_at_least_8192_tokens(self):
+        """model-testing#199: these four lost answers to the cap. On the
+        qwen3.6:35b runs=3 sweep (47610036445) fiction_canon_adherence and
+        fiction_prose_quality_consistency scored 0% facts because the think
+        block used the whole budget. fiction_prose set its own 2048, half
+        the sweep default, and 6 of 10 runs in six sweeps hit it. Checks the
+        EFFECTIVE cap, after the runner's default is applied."""
+        for name in LONG_OUTPUT:
+            with self.subTest(name=name):
+                path = PAYLOAD_DIR / f"{name}.json"
+                payload = json.loads(path.read_text())["payload"]
+                rb.apply_generation_limit(payload)
+                self.assertGreaterEqual(payload["options"]["num_predict"], 8192)
+
+    def test_prose_payload_asks_for_long_form_output(self):
         payload = self.load("fiction_prose_quality_consistency")
-        self.assertEqual(payload["payload"]["options"]["num_predict"], 2048)
         self.assertIn("500-700 word", payload["payload"]["messages"][1]["content"])
 
     def test_local_fiction_group_selects_all_fiction_payloads(self):

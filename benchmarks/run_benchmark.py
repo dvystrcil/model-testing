@@ -52,12 +52,22 @@ DEFAULT_OLLAMA = "http://localhost:11434"
 # 4096 is sized from 397 observed cells across sweeps 33293895544 and
 # 33472730762: p95=3182, p99=4872, max=5654. It truncates ~2% of them, and
 # a truncated response is now recorded rather than lost — see done_reason.
-NUM_PREDICT = 4096
+#
+# model-testing#199: that distribution stopped holding. Thinking models
+# deliberate longer, and the think block counts against num_predict. Across
+# six sweeps (43056295873, 47456732231, 47486622715, 47598954738,
+# 47610026136, 47610036445) 31 of 330 runs (9.4%) hit 4096, in 9 payloads;
+# qwen3.6:35b lost 24 of its 132, some to an EMPTY answer. Those runs are
+# censored at the cap, so the tail cannot be measured at 4096: 8192 is the
+# cap under which it can be. Re-derive it from the next sweeps with
+# bin/eval-count-dist.py, the same way the 4096 was derived.
+NUM_PREDICT = 8192
 
 # 4096 / 10.5 TPS (the slowest median measured) = 390s. 600 leaves room for
 # prompt eval and variance while still catching a genuine hang. The token
 # cap must always bind first; a test asserts that relationship so the two
-# numbers cannot drift apart.
+# numbers cannot drift apart. Since #145 the timeout is derived per request
+# (http_timeout_for) and 600 is only its floor.
 HTTP_TIMEOUT = 600
 
 # model-testing#145: a payload may raise its own num_predict (setdefault in

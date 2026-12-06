@@ -383,7 +383,7 @@ def test_the_wall_clock_timeout_outlasts_the_token_cap():
     33472730762 (gemma4:31b-it-qat).
     """
     slowest_tps = 10.5
-    assert rb.NUM_PREDICT / slowest_tps < rb.HTTP_TIMEOUT
+    assert rb.NUM_PREDICT / slowest_tps < rb.http_timeout_for({"model": "x"})
 
 
 def test_the_timeout_outlasts_a_payload_that_raises_its_own_cap():
@@ -435,9 +435,17 @@ def test_ollama_chat_uses_the_per_payload_timeout(monkeypatch):
 
 
 def test_the_cap_covers_the_overwhelming_majority_of_real_responses():
-    """Sized from 397 observed cells across two sweeps, not guessed:
-    p95=3182, p99=4872, max=5654. 4096 truncates ~2%."""
-    assert rb.NUM_PREDICT >= 4096
+    """Sized from data, not guessed (model-testing#99, #199).
+
+    #99 set 4096 from 397 cells (p95=3182, p99=4872, max=5654): ~2%
+    truncated. By December thinking models deliberated longer: across the
+    six sweeps 43056295873, 47456732231, 47486622715, 47598954738,
+    47610026136 and 47610036445, 31 of 330 runs (9.4%) stopped with
+    done_reason=length at 4096, in 9 payloads, and p95 WAS the cap. Those
+    runs are censored, so the true tail above 4096 is not measurable at
+    4096; 8192 is the cap under which it can be measured again
+    (bin/eval-count-dist.py)."""
+    assert rb.NUM_PREDICT >= 8192
 
 
 # ---------------------------------------------------------------------------
@@ -798,8 +806,8 @@ def test_a_ripple_like_rate_lets_the_cap_bind_first():
     t = rb.http_timeout_for(_p(), eval_tps=5.7)
     assert t == rb.NUM_PREDICT / 5.7 + rb.TIMEOUT_MARGIN
     assert rb.NUM_PREDICT / 5.7 < t
-    # The old fixed formula is what run 44602629787 hit.
-    assert rb.http_timeout_for(_p(), eval_tps=None) == 722.0
+    # The old fixed formula is what run 44602629787 hit (cap 4096 then).
+    assert rb.http_timeout_for(_p(4096), eval_tps=None) == 722.0
 
 
 def test_a_fast_measured_rate_never_shrinks_the_timeout():
@@ -864,7 +872,8 @@ def test_warmup_without_eval_fields_falls_back(monkeypatch, capsys):
                         _fake_urlopen([{"total_duration": 10**9}], []))
     assert rb.warmup_model("http://x", "m")
     assert "m" not in rb.EVAL_TPS
-    assert rb.http_timeout_for(_p(model="m")) == 722.0
+    assert rb.http_timeout_for(_p(model="m")) == \
+        rb.NUM_PREDICT / rb.SLOWEST_TPS + rb.TIMEOUT_MARGIN
     assert "fallback" in capsys.readouterr().out
 
 
