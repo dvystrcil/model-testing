@@ -1,0 +1,230 @@
+{
+  "name": "release_notes_replay",
+  "type": "release_notes_replay",
+  "on_demand": true,
+  "description": "Replays open-terminal-docker's `Generate AI release notes` step over its most recent releases. Each answer is scored without a model: empty answers, preamble, sign-off, a code-fence wrapper, references (#N, versions, SHAs) that are not in the prompt, commits the notes never mention, and wall time against the step's 120 s curl cap (past it the release keeps GitHub's generated notes and nothing reports it). ON DEMAND ONLY. The step posts {model, prompt, stream: false} to /api/generate with no options and no think field; this runner posts the same prompt as one user message to /api/chat with no think field and num_predict 4096 (the step has no cap). That mapping is an approximation of the production request, not the same call. Sweeps warm the model first, so wall time here excludes the cold load the step often pays; load_duration is recorded per call.",
+  "role": "Release-notes writer (open-terminal-docker release.yml)",
+  "prompt_source": {
+    "repo": "dvystrcil/open-terminal-docker",
+    "path": ".github/workflows/release.yml",
+    "commit": "3bfb98f425e44be120ce14c5dacf54e664d82031",
+    "step": "Generate AI release notes",
+    "prompt_line": "PROMPT=\"Write release notes for open-terminal ${TAG}, a self-hosted web terminal Docker image. Based on these commits since ${PREV_TAG}:\\n\\n${COMMITS}\\n\\nUse markdown with brief sections (What's Changed, etc.). Be concise and user-focused. Do not include preamble or sign-off.\"",
+    "production_model": "gemma4:31b",
+    "production_endpoint": "/api/generate",
+    "production_timeout_s": 120
+  },
+  "payload": {
+    "model": "REPLACED_BY_RUNNER",
+    "stream": false,
+    "options": {
+      "num_predict": 4096
+    }
+  },
+  "cases": [
+    {
+      "id": "v0.20.100",
+      "tag": "v0.20.100",
+      "prev_tag": "v0.20.99",
+      "published_at": "2026-12-09T12:09:18Z",
+      "commits": []
+    },
+    {
+      "id": "v0.20.99",
+      "tag": "v0.20.99",
+      "prev_tag": "v0.20.98",
+      "published_at": "2026-12-09T07:45:36Z",
+      "commits": [
+        "ci(build): pull Docker Hub FROM images through Harbor (homelab#2764) (#140)",
+        "chore(deps): update python docker tag to v3.15.3 (#141)"
+      ]
+    },
+    {
+      "id": "v0.20.98",
+      "tag": "v0.20.98",
+      "prev_tag": "v0.20.97",
+      "published_at": "2026-12-08T00:03:11Z",
+      "commits": [
+        "build: apt snapshot 20261130T220000Z → 20261207T230000Z (#139)"
+      ]
+    },
+    {
+      "id": "v0.20.97",
+      "tag": "v0.20.97",
+      "prev_tag": "v0.20.96",
+      "published_at": "2026-12-07T10:03:14Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to 63a6c14 (#135)",
+        "chore(deps): update qodo-ai/pr-agent digest to e34269a (#136)",
+        "build: apt snapshot 20261123T210000Z → 20261130T220000Z (#137)",
+        "chore(deps): update qodo-ai/pr-agent digest to c5af43a (#138)"
+      ]
+    },
+    {
+      "id": "v0.20.96",
+      "tag": "v0.20.96",
+      "prev_tag": "v0.20.95",
+      "published_at": "2026-11-30T09:13:54Z",
+      "commits": []
+    },
+    {
+      "id": "v0.20.95",
+      "tag": "v0.20.95",
+      "prev_tag": "v0.20.94",
+      "published_at": "2026-11-30T02:43:52Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to 2f7d159 (#128)",
+        "chore(deps): update qodo-ai/pr-agent digest to 777c761 (#130)",
+        "chore(deps): update qodo-ai/pr-agent digest to 97de097 (#131)",
+        "chore(deps): update qodo-ai/pr-agent digest to 4111f60 (#132)",
+        "chore(deps): update qodo-ai/pr-agent digest to 1507afe (#133)",
+        "chore(deps): update qodo-ai/pr-agent digest to 25dd243 (#134)"
+      ]
+    },
+    {
+      "id": "v0.20.94",
+      "tag": "v0.20.94",
+      "prev_tag": "v0.20.93",
+      "published_at": "2026-11-27T09:13:57Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to 834d450 (#125)",
+        "chore(deps): update qodo-ai/pr-agent digest to 4d993c2 (#127)"
+      ]
+    },
+    {
+      "id": "v0.20.93",
+      "tag": "v0.20.93",
+      "prev_tag": "v0.20.92",
+      "published_at": "2026-11-26T09:00:14Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to 7111998 (#123)",
+        "chore(deps): update qodo-ai/pr-agent digest to f8a7b40 (#124)"
+      ]
+    },
+    {
+      "id": "v0.20.92",
+      "tag": "v0.20.92",
+      "prev_tag": "v0.20.91",
+      "published_at": "2026-11-25T09:41:53Z",
+      "commits": [
+        "chore(deps): update github/codeql-action digest to 915412f (#120)",
+        "chore(deps): update qodo-ai/pr-agent digest to bfde80e (#121)",
+        "chore(deps): update qodo-ai/pr-agent digest to 0b75ce5 (#122)"
+      ]
+    },
+    {
+      "id": "v0.20.91",
+      "tag": "v0.20.91",
+      "prev_tag": "v0.20.90",
+      "published_at": "2026-11-23T22:17:30Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to 48edc52 (#116)",
+        "build: apt snapshot 20261119T000000Z → 20261123T210000Z (#119)"
+      ]
+    },
+    {
+      "id": "v0.20.90",
+      "tag": "v0.20.90",
+      "prev_tag": "v0.20.89",
+      "published_at": "2026-11-23T20:44:12Z",
+      "commits": [
+        "docs: record that the 0.20.x / 0.11.x version split is deliberate (#117)"
+      ]
+    },
+    {
+      "id": "v0.20.89",
+      "tag": "v0.20.89",
+      "prev_tag": "v0.20.88",
+      "published_at": "2026-11-23T08:23:33Z",
+      "commits": []
+    },
+    {
+      "id": "v0.20.88",
+      "tag": "v0.20.88",
+      "prev_tag": "v0.20.87",
+      "published_at": "2026-11-22T22:50:53Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to fe67e4b (#114)",
+        "fix(entrypoint): start the bible bridge with the groups restore_home_users added (#115)"
+      ]
+    },
+    {
+      "id": "v0.20.87",
+      "tag": "v0.20.87",
+      "prev_tag": "v0.20.86",
+      "published_at": "2026-11-22T07:36:57Z",
+      "commits": [
+        "chore(deps): update github/codeql-action digest to 1bd86f2 (#110)",
+        "chore(deps): update qodo-ai/pr-agent digest to 1996bcc (#109)",
+        "chore(deps): update qodo-ai/pr-agent digest to db4c4ad (#111)",
+        "chore(ci): bump pipeline-lint-action to v0.2.0 (#112)"
+      ]
+    },
+    {
+      "id": "v0.20.86",
+      "tag": "v0.20.86",
+      "prev_tag": "v0.20.85",
+      "published_at": "2026-11-20T02:55:36Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to fee9323 (#106)",
+        "chore(deps): update qodo-ai/pr-agent digest to b5bdfed (#107)",
+        "feat: pin Debian apt to a snapshot (homelab#1981, D-051) (#108)"
+      ]
+    },
+    {
+      "id": "v0.20.85",
+      "tag": "v0.20.85",
+      "prev_tag": "v0.20.84",
+      "published_at": "2026-11-19T08:08:13Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to dec3e88 (#100)",
+        "chore(deps): update qodo-ai/pr-agent digest to 976afc8 (#101)",
+        "chore(deps): update actions/create-github-app-token digest to f418cff (#102)",
+        "chore(deps): update qodo-ai/pr-agent digest to 78bd82c (#103)",
+        "ci: run PR-safe jobs on GitHub-hosted runners (homelab#2377) (#104)",
+        "chore(deps): update qodo-ai/pr-agent digest to 89e0e6b (#105)"
+      ]
+    },
+    {
+      "id": "v0.20.84",
+      "tag": "v0.20.84",
+      "prev_tag": "v0.20.83",
+      "published_at": "2026-11-17T09:25:47Z",
+      "commits": [
+        "ci(pr-agent): AI_TIMEOUT 300→900s, fall back to qwen2.5-coder:14b (#99)"
+      ]
+    },
+    {
+      "id": "v0.20.83",
+      "tag": "v0.20.83",
+      "prev_tag": "v0.20.82",
+      "published_at": "2026-11-17T09:06:34Z",
+      "commits": [
+        "chore(deps): update qodo-ai/pr-agent digest to a7749ab (#95)",
+        "chore(deps): update qodo-ai/pr-agent digest to 4ae117c (#98)",
+        "entrypoint: re-create /home users with their on-disk uid before the server starts (#89) (#97)"
+      ]
+    },
+    {
+      "id": "v0.20.82",
+      "tag": "v0.20.82",
+      "prev_tag": "v0.20.81",
+      "published_at": "2026-11-17T03:22:27Z",
+      "commits": [
+        "chore(deps): pin dependencies (#91)",
+        "chore: pin dvystrcil/release-action@v1 (floating major tag) (#92)",
+        "chore(deps): update qodo-ai/pr-agent digest to 729f823 (#93)",
+        "feat: deploy each release to dvystrcil/open-terminal with release-action's deploy step (#96)"
+      ]
+    },
+    {
+      "id": "v0.20.81",
+      "tag": "v0.20.81",
+      "prev_tag": "v0.20.80",
+      "published_at": "2026-11-16T14:33:25Z",
+      "commits": [
+        "chore(renovate): extend the shared preset (homelab D-042) (#90)"
+      ]
+    }
+  ]
+}
