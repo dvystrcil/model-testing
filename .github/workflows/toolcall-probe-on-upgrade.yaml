@@ -110,14 +110,17 @@ jobs:
           echo "$V" > "$STATE/last-version"
           ls -la "$STATE"
 
-      - name: Fetch secrets from Infisical
+      # Only the CICD App pair: a fetch of `/` with no secret-name exports the
+      # whole homelab-bz-gt/prod store into this job (homelab#2552).
+      - name: Fetch the CICD App pair from Infisical
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
           method: oidc
           identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
           env-slug: prod
           project-slug: homelab-bz-gt
-          secret-path: /
+          secret-path: /ci/cicd-app
+          include-imports: false
           export-type: env
           domain: http://infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080
 

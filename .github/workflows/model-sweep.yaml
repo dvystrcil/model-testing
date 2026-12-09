@@ -343,7 +343,9 @@ jobs:
       # no stored Infisical secrets.
       # The action exports OWUI_API_KEY into the GHA environment so
       # subsequent steps read it via ${{ env.OWUI_API_KEY }}.
-      - name: Fetch secrets from Infisical
+      # One named secret, not the store: a fetch of `/` with no secret-name
+      # exports all of homelab-bz-gt/prod into this job (homelab#2552).
+      - name: Fetch OWUI_API_KEY from Infisical
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
           method: oidc
@@ -351,6 +353,7 @@ jobs:
           env-slug: prod
           project-slug: homelab-bz-gt
           secret-path: /
+          secret-name: OWUI_API_KEY
           export-type: env
           domain: http://infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080
 
@@ -783,6 +786,21 @@ jobs:
           OUT=$(python3 benchmarks/sweep_delivery.py classify --rc "$rc" --response /tmp/n8n-reply.json)
           echo "$OUT"
           echo "outcome=${OUT##*outcome=}" >> "$GITHUB_OUTPUT"
+
+      # Only the CICD App pair: a fetch of `/` with no secret-name exports the
+      # whole homelab-bz-gt/prod store into this job (homelab#2552).
+      - name: Fetch the CICD App pair from Infisical
+        if: always() && steps.notify.outputs.outcome != 'delivered'
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          env-slug: prod
+          project-slug: homelab-bz-gt
+          secret-path: /ci/cicd-app
+          include-imports: false
+          export-type: env
+          domain: http://infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080
 
       # The analysis reached no tracking issue: open one that carries it, so
       # it reaches a human rather than a 30-day artifact. If THIS fails the
