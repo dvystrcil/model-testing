@@ -165,6 +165,40 @@ def environment_tokens(*paths: Path) -> set[str]:
     return out
 
 
+# Identifier-shaped words in a payload file. No ":" ever, so a tagged model
+# name (`qwen3.10:30b`, the guard's founding catch) is never in the set.
+_PAYLOAD_WORD = re.compile(r"[a-z0-9][a-z0-9._-]*[a-z0-9]")
+
+
+def payload_tokens(names) -> set[str]:
+    """Identifiers in the payload files of the payloads this run measured.
+
+    Run 48244397722 failed analyze with `invented=harbor-core,harbor_java_v3`:
+    a case id of claim_grounding_judge and the Deployment in its evidence. The
+    summary quoted the payload it described. Like `environment_tokens`, these
+    come from the run's own inputs, not an allowlist, and only exact matches
+    are excused. The files are committed data, never model output, so a
+    model's answer cannot add to this set.
+    """
+    specs = _payload_specs()
+    out: set[str] = set()
+
+    def walk(v):
+        if isinstance(v, str):
+            out.update(_PAYLOAD_WORD.findall(v.lower()))
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+    for n in names:
+        if n in specs:
+            out.add(n.lower())
+            walk(specs[n])
+    return out
+
+
 def classify_named_models(analysis: str, known: list[str],
                           computed: list[str] | None = None,
                           environment: set[str] | None = None
@@ -198,10 +232,11 @@ def classify_named_models(analysis: str, known: list[str],
                  The claim is checkable. A warning, and the expansion is
                  named so nobody has to guess.
 
-    `environment` holds the run's own identifiers (`environment_tokens`). A
-    name equal to one of them is the report describing itself, not a model,
-    and is skipped. Only an EXACT match is excused, so a model-shaped name
-    that merely contains a host is still graded as above.
+    `environment` holds the run's own identifiers (`environment_tokens`, and
+    `payload_tokens` for the payloads it measured). A name equal to one of
+    them is the report describing itself, not a model, and is skipped. Only
+    an EXACT match is excused, and never one that is part of a known model's
+    name, so a model-shaped name is still graded as above.
     """
     known_norm = {k.lower(): k for k in list(known) + list(ANALYSIS_MODELS)}
     # Declared but produced nothing is fatal too, for a different reason: a
@@ -212,7 +247,11 @@ def classify_named_models(analysis: str, known: list[str],
     env = {e.lower() for e in (environment or ())}
     for m in models_in_text(analysis):
         low = m.lower()
-        if low in env and low not in known_norm:
+        # Excused only when it is no part of a known model's name: payload
+        # prose names models (`coder-next`, `qwen3.6`), and those must still
+        # be graded below, or the vocabulary hides the catches it sits beside.
+        if low in env and low not in known_norm and not any(
+                low in k for k in known_norm):
             continue
         if low in known_norm:
             if ran is not None and low not in ran and low not in {
@@ -1137,7 +1176,8 @@ def main():
     declared = parse_expected(args.expect_models) or models_seen
     bogus, ambiguous, abbrev = classify_named_models(
         analysis, declared, computed=models_seen,
-        environment=environment_tokens(*paths))
+        environment=environment_tokens(*paths)
+        | payload_tokens({r.get("payload") for r in results + agentic if r.get("payload")}))
     print(confabulation_marker(bogus, ambiguous, abbrev), file=sys.stderr)
     for b in bogus:
         print(f"::error::generated analysis names '{b}', which appears "

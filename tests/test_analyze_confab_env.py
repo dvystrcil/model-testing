@@ -87,6 +87,68 @@ class EnvironmentIsNotInventionTest(unittest.TestCase):
         self.assertEqual(invented, ["runner-kk8f6-7b"])
 
 
+class PayloadVocabularyIsNotInventionTest(unittest.TestCase):
+    """Run 48244397722 failed analyze on a correct report:
+
+        ANALYZE-CONFABULATION invented=harbor-core,harbor_java_v3
+
+    `harbor_java_v3` is a case id of the claim_grounding_judge payload and
+    `harbor-core` is the Deployment in its evidence. The summary quoted the
+    payload it was describing. Identifiers that appear in the payload files
+    of the payloads this run measured are the report's subject, not models.
+    """
+
+    def test_the_48244397722_report_shape_passes(self):
+        self.assertEqual(
+            confab_marker("payload-vocab-48244397722"),
+            "ANALYZE-CONFABULATION invented=none ambiguous=none "
+            "abbreviated=none")
+
+    def test_payload_tokens_cover_case_ids_and_evidence(self):
+        toks = mod.payload_tokens(["claim_grounding_judge"])
+        for t in ("harbor_java_v3", "harbor-core", "claim_grounding_judge"):
+            self.assertIn(t, toks)
+
+    def test_only_payloads_the_run_measured_count(self):
+        self.assertNotIn("harbor_java_v3", mod.payload_tokens(["factual_recall"]))
+        self.assertEqual(mod.payload_tokens(["no_such_payload"]), set())
+
+    def test_payload_tokens_never_excuse_a_tagged_model(self):
+        """A colon-form tag is never in the vocabulary: the tokenizer stops at
+        ':', so `qwen3.10:30b` stays invented however the payload reads."""
+        toks = mod.payload_tokens(["claim_grounding_judge"])
+        self.assertFalse(any(":" in t for t in toks))
+        invented, _, _ = mod.classify_named_models(
+            "`qwen3.10:30b` won", ["qwen3.6:35b"], environment=toks)
+        self.assertEqual(invented, ["qwen3.10:30b"])
+
+
+class FullSweepVocabularyStillCatchesTest(unittest.TestCase):
+    """An `all` sweep's vocabulary is every payload file, and payload prose
+    names models: `coder-next`, `qwen3.6`. A word that is part of a known
+    model's name is still graded, so the real catches hold."""
+
+    def setUp(self):
+        names = [f.stem for f in (BIN / "payloads").glob("*.json")]
+        self.vocab = mod.payload_tokens(names)
+        self.known = ["qwen3-coder-next:latest", "qwen3.6:35b", "qwen3.6:27b"]
+
+    def test_vocabulary_does_contain_them(self):
+        # The premise: without the model-name rule these would be excused.
+        self.assertIn("coder-next", self.vocab)
+        self.assertIn("qwen3.6", self.vocab)
+
+    def test_the_coder_next_nickname_is_still_invented(self):
+        invented, _, _ = mod.classify_named_models(
+            "`coder-next` won", self.known, environment=self.vocab)
+        self.assertEqual(invented, ["coder-next"])
+
+    def test_the_qwen3_6_short_name_is_still_ambiguous(self):
+        _, ambiguous, _ = mod.classify_named_models(
+            "`qwen3.6` won", self.known, environment=self.vocab)
+        self.assertEqual(ambiguous, ["qwen3.6"])
+
+
 class RealCatchesStillFailTest(unittest.TestCase):
     """AC2: the guard's three real catches, with an environment present."""
 
