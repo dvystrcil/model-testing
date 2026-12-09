@@ -31,7 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Fetch secrets from Infisical
+      # One named secret, not the store: a fetch of `/` with no secret-name
+      # exports all of homelab-bz-gt/prod into this job (homelab#2552).
+      - name: Fetch OWUI_API_KEY from Infisical
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
           method: oidc
@@ -39,6 +41,7 @@ jobs:
           env-slug: prod
           project-slug: homelab-bz-gt
           secret-path: /
+          secret-name: OWUI_API_KEY
           export-type: env
           domain: http://infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080
 
@@ -57,6 +60,20 @@ jobs:
                                      [ -s /tmp/body.md ] || echo "The check died before writing a report. See the run log." > /tmp/body.md ;;
           esac
           echo "title=Tool-call health: $TITLE" >> "$GITHUB_OUTPUT"
+
+      # Only the CICD App pair: a fetch of `/` with no secret-name exports the
+      # whole homelab-bz-gt/prod store into this job (homelab#2552).
+      - name: Fetch the CICD App pair from Infisical
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          env-slug: prod
+          project-slug: homelab-bz-gt
+          secret-path: /ci/cicd-app
+          include-imports: false
+          export-type: env
+          domain: http://infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080
 
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: app-token
