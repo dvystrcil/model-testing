@@ -151,8 +151,61 @@ def test_references_not_in_the_prompt_are_invented():
 
 
 def test_references_from_the_prompt_are_not_invented():
-    s = score(GOOD + "\nFull changes since v1.2.2 in v1.2.3; digest 63a6c14; homelab#135.\n")
+    s = score(GOOD + "\nFull changes since v1.2.2 in v1.2.3; digest 63a6c14; #135.\n")
     assert s["invented_refs"] == []
+
+
+QUALIFIED = ["ci: run PR-safe jobs on GitHub-hosted runners (homelab#2377) (#104)"]
+
+
+def test_a_ref_moved_to_another_repo_is_invented():
+    # qwen4:35b-a3b, sweep 48384090579, v0.20.85: homelab#2377 became
+    # open-terminal#2377. The number alone is in the prompt; the issue is not.
+    s = score("## What's Changed\n- CI runs on hosted runners (open-terminal#2377, #104).\n",
+              commits=QUALIFIED)
+    assert s["invented_refs"] == ["open-terminal#2377"]
+
+
+def test_a_qualified_ref_as_written_or_its_bare_number_is_not_invented():
+    for notes in ("- CI on hosted runners (homelab#2377, #104).\n",
+                  "- CI on hosted runners (Homelab#2377).\n",
+                  "- CI on hosted runners (#2377).\n"):
+        assert score("## What's Changed\n" + notes, commits=QUALIFIED)["invented_refs"] == []
+
+
+@pytest.mark.parametrize("url", [
+    # qwen4:35b-a3b, sweep 48384090579: compare links to repos that do not
+    # exist or belong to someone else. The step publishes them as written.
+    "https://github.com/AgeMancini/open-terminal/compare/v1.2.2...v1.2.3",
+    "https://github.com/OWNER/REPO/compare/v1.2.2...v1.2.3",
+    "https://github.com/dvystrcil/open-terminal/pull/96",
+])
+def test_any_url_not_in_the_prompt_is_invented(url):
+    s = score(GOOD + f"\n**Full Changelog**: {url}\n")
+    assert s["invented_urls"] == [url]
+    assert "invented_urls" in s["problems"]
+
+
+def test_trailing_punctuation_is_not_part_of_the_url():
+    for tail in (").", ".", ",", ";"):
+        s = score(GOOD + f"\nSee (https://example.com/x{tail}\n")
+        assert s["invented_urls"] == ["https://example.com/x"], tail
+
+
+def test_a_url_from_a_commit_subject_is_not_invented():
+    url = "https://example.com/changelog"
+    s = score(f"## What's Changed\n- Docs link {url}\n", commits=[f"docs: link {url} (#9)"])
+    assert s["invented_urls"] == [] and s["problems"] == []
+
+
+def test_a_sha_inside_an_invented_url_is_counted_once_as_the_url():
+    s = score(GOOD + "\nhttps://github.com/x/y/commit/deadbeef12\n")
+    assert s["invented_urls"] == ["https://github.com/x/y/commit/deadbeef12"]
+    assert s["invented_refs"] == []
+
+
+def test_notes_without_urls_have_none():
+    assert score(GOOD)["invented_urls"] == []
 
 
 def test_a_dropped_commit_lowers_coverage_but_is_not_a_problem():

@@ -1006,21 +1006,47 @@ def render_release_notes_prompt(spec: dict, case: dict) -> str:
     return re.sub(r"\$\{([^}]*)\}", lambda x: values[x.group(1)], template)
 
 
-def _rn_refs(text: str) -> list[str]:
-    """#N issue refs, dotted versions (3+ parts) and hex SHAs, in order."""
+_RN_URL = re.compile(r"https?://[^\s)\]>`\"'<]+")
+
+
+def _rn_urls(text: str) -> list[str]:
+    """URLs in order, without trailing sentence punctuation."""
     found = []
-    for m in re.finditer(r"#(\d+)|\bv?(\d+\.\d+(?:\.\d+)+)\b|\b([0-9a-f]{7,40})\b", text):
-        if m.group(1):
-            ref = f"#{m.group(1)}"
-        elif m.group(2):
-            ref = m.group(2)
+    for u in (m.group(0).rstrip(".,;:!?") for m in _RN_URL.finditer(text)):
+        if u not in found:
+            found.append(u)
+    return found
+
+
+def _rn_refs(text: str) -> list[str]:
+    """Issue refs (#N or repo#N), dotted versions (3+ parts) and hex SHAs, in order.
+
+    A qualified ref keeps its repo, lowercased: homelab#2377 and
+    open-terminal#2377 are different issues.
+    """
+    found = []
+    pat = r"\b([A-Za-z][\w.-]*)?#(\d+)|(?<![\w#])#(\d+)|\bv?(\d+\.\d+(?:\.\d+)+)\b|\b([0-9a-f]{7,40})\b"
+    for m in re.finditer(pat, _RN_URL.sub(" ", text)):
+        if m.group(2):
+            ref = f"{(m.group(1) or '').lower()}#{m.group(2)}"
+        elif m.group(3):
+            ref = f"#{m.group(3)}"
+        elif m.group(4):
+            ref = m.group(4)
         else:
-            ref = m.group(3)
+            ref = m.group(5)
             if not (re.search(r"[a-f]", ref) and re.search(r"\d", ref)):
                 continue
         if ref not in found:
             found.append(ref)
     return found
+
+
+def _rn_ref_in(ref: str, prompt_refs: set) -> bool:
+    if ref in prompt_refs:
+        return True
+    # A bare #N is fine when the prompt has N under any repo.
+    return ref.startswith("#") and any(r.endswith(ref) for r in prompt_refs)
 
 
 def _rn_commit_covered(subject: str, notes_lc: str) -> bool:
@@ -1040,15 +1066,16 @@ def _rn_commit_covered(subject: str, notes_lc: str) -> bool:
 def score_release_notes(notes: str, case: dict, prompt: str) -> dict:
     """Problems with one answer, judged without a model.
 
-    problems: empty, preamble, signoff, fenced, invented_refs (a #N, version
-    or SHA not in the prompt), changes_without_commits (list items for a
+    problems: empty, preamble, signoff, fenced, invented_refs (a #N, repo#N,
+    version or SHA not in the prompt), invented_urls (a URL not in the
+    prompt), changes_without_commits (list items for a
     release whose compare was empty). Coverage (commits the notes mention)
     is reported but is not a problem: "user-focused" lets a writer drop CI
     chores. Coverage is a token-overlap heuristic, not a reading.
     """
     text = strip_think(notes or "")
     n = len(case["commits"])
-    out = {"problems": [], "invented_refs": [], "commits": n, "covered": 0}
+    out = {"problems": [], "invented_refs": [], "invented_urls": [], "commits": n, "covered": 0}
     if not text.strip():
         out["problems"].append("empty")
         return out
@@ -1061,9 +1088,13 @@ def score_release_notes(notes: str, case: dict, prompt: str) -> dict:
     if not lines[-1].startswith(_RN_PREAMBLE_OK[1:]) and _RN_SIGNOFF.search(lines[-1]):
         out["problems"].append("signoff")
     prompt_refs = set(_rn_refs(prompt))
-    out["invented_refs"] = [r for r in _rn_refs(text) if r not in prompt_refs]
+    out["invented_refs"] = [r for r in _rn_refs(text) if not _rn_ref_in(r, prompt_refs)]
     if out["invented_refs"]:
         out["problems"].append("invented_refs")
+    # The prompt holds no URL, so any link is the model's; the step publishes it.
+    out["invented_urls"] = [u for u in _rn_urls(text) if u not in prompt]
+    if out["invented_urls"]:
+        out["problems"].append("invented_urls")
     if n == 0:
         items = [l for l in lines if re.match(r"^([-*]|\d+\.)\s", l)]
         if any(not _RN_NO_CHANGES.search(l) for l in items):
