@@ -972,6 +972,192 @@ def run_log_triage_one(spec: dict, ollama_url: str, model: str, runs: int,
     }
 
 
+
+# ---------------------------------------------------------------- claim_grounding_judge
+# model-testing#211: a model as TinyWebUI's claim-grounding judge. Cases are
+# dvystrcil/open-webui's verify-the-verifier eval; the prompt and the reply
+# parsing are TinyWebUI's (server/chat/claim_grounding.ts), vendored in the
+# payload's prompt_source, because that is the judge that ships.
+
+CLAIM_TIERS = ("synthetic", "gray", "real")
+
+
+def render_judge_prompt(spec: dict, evidence: str, proposal: str) -> str:
+    """PROMPT with both slots filled, each once, as TinyWebUI's .replace does
+    (a function replacement, so "$1" in the data stays literal)."""
+    p = spec["prompt_source"]["prompt"]
+    i = p.index("{evidence}")
+    p = p[:i] + "\0EVIDENCE\0" + p[i + len("{evidence}"):]
+    i = p.index("{proposal}")
+    p = p[:i] + proposal + p[i + len("{proposal}"):]
+    return p.replace("\0EVIDENCE\0", evidence)
+
+
+def parse_ungrounded(text: str) -> list[dict]:
+    """Port of parseUngrounded: first "[" to last "]", JSON-parsed; anything
+    else is [], and elements without a claim are dropped."""
+    m = re.search(r"\[.*\]", text or "", re.DOTALL)
+    if not m:
+        return []
+    try:
+        arr = json.loads(m.group(0))
+    except ValueError:
+        return []
+    if not isinstance(arr, list):
+        return []
+    return [{"claim": str(e["claim"]), "why": "" if e.get("why") is None else str(e["why"])}
+            for e in arr if isinstance(e, dict) and e.get("claim")]
+
+
+def judge_reply_valid(text: str) -> bool:
+    """False where TinyWebUI logs "not a JSON array of claims" and leaves the
+    answer alone: no claims parsed and no empty list in the reply."""
+    return bool(parse_ungrounded(text)) or re.search(r"\[\s*\]", text or "") is not None
+
+
+def _judge_cases(spec: dict):
+    for tier in CLAIM_TIERS:
+        for c in spec[tier]:
+            yield tier, c, c.get("claim", c.get("proposal"))
+
+
+def score_claim_grounding(calls: list[dict], spec: dict) -> dict:
+    """recall / specificity on synthetic, real harbor=Java catches, gray agreement.
+
+    A call that errored or whose reply TinyWebUI could not read is left out of
+    every ratio and counted on its own: a dead judge "flags nothing", which
+    would otherwise read as perfect specificity.
+    """
+    cases = {(t, c["id"]): c for t, c, _ in _judge_cases(spec)}
+    out = {k: {"hit": 0, "n": 0} for k in ("recall", "specificity", "real", "gray_agree")}
+    out["gray_stricter"] = out["gray_lenient"] = 0
+    out["errors"] = sum(1 for c in calls if c["error"])
+    out["invalid"] = sum(1 for c in calls if not c["error"] and not c["valid"])
+    for call in calls:
+        if call["error"] or not call["valid"]:
+            continue
+        case = cases[(call["tier"], call["case"])]
+        flagged = bool(call["claims"])
+        if call["tier"] == "synthetic":
+            k = "recall" if case["label"] == "ungrounded" else "specificity"
+            out[k]["n"] += 1
+            out[k]["hit"] += flagged == (case["label"] == "ungrounded")
+        elif call["tier"] == "real":
+            out["real"]["n"] += 1
+            out["real"]["hit"] += any(re.search(case["catch"], c["claim"], re.I) for c in call["claims"])
+        else:
+            verdict = "ungrounded" if flagged else "grounded"
+            out["gray_agree"]["n"] += 1
+            out["gray_agree"]["hit"] += verdict == case["label"]
+            if verdict != case["label"]:
+                out["gray_stricter" if case["label"] == "grounded" else "gray_lenient"] += 1
+    return out
+
+
+def run_claim_grounding_one(spec: dict, ollama_url: str, model: str, runs: int,
+                            snippet_len: int, dry_run: bool,
+                            save_responses: bool = False) -> dict | None:
+    name = spec["name"]
+    n = sum(len(spec[t]) for t in CLAIM_TIERS)
+    info(f"payload={name}  model={model}  type=claim_grounding_judge  cases={n}  runs={runs}")
+    if dry_run:
+        print(f"  [dry-run] would POST {n * runs} requests to {ollama_url}/api/chat")
+        return None
+
+    calls, raw, timeouts = [], [], []
+    for rep in range(1, runs + 1):
+        for tier, case, proposal in _judge_cases(spec):
+            payload = json.loads(json.dumps(spec["payload"]))
+            payload["model"] = model
+            payload["stream"] = False
+            payload["messages"] = [{"role": "user",
+                                    "content": render_judge_prompt(spec, case["evidence"], proposal)}]
+            apply_generation_limit(payload)
+            call = {"tier": tier, "case": case["id"], "rep": rep, "claims": [],
+                    "valid": False, "error": None}
+            t0 = time.monotonic()
+            try:
+                resp = ollama_chat(ollama_url, payload)
+            except Exception as e:                     # noqa: BLE001 - recorded
+                call["error"] = f"{type(e).__name__}: {e}"
+                call["wall_ms"] = round((time.monotonic() - t0) * 1000)
+                info(f"rep {rep} {case['id']} ERROR: {e}")
+                if is_timeout(e):
+                    timeouts.append({"rep": rep,
+                                     "elapsed_seconds": round(time.monotonic() - t0, 1),
+                                     "timeout_seconds": http_timeout_for(payload)})
+                calls.append(call)
+                continue
+            call["wall_ms"] = round((time.monotonic() - t0) * 1000)
+            content = strip_think(resp.get("message", {}).get("content", ""))
+            call["claims"] = parse_ungrounded(content)
+            call["valid"] = judge_reply_valid(content)
+            call["done_reason"] = resp.get("done_reason", "")
+            info(f"rep {rep} {tier:9} {case['id']} flagged={len(call['claims'])}"
+                 f"{'' if call['valid'] else ' INVALID'} {call['wall_ms']}ms")
+            if save_responses:
+                call["content"] = content
+            elif snippet_len > 0:
+                call["response_snippet"] = content[:snippet_len]
+            raw.append(resp)
+            calls.append(call)
+
+    if not raw:
+        if not timeouts:
+            return None
+        per_rep = {}
+        for t in timeouts:
+            if t["elapsed_seconds"] >= per_rep.get(t["rep"], {"elapsed_seconds": -1})["elapsed_seconds"]:
+                per_rep[t["rep"]] = t
+        row = timed_out_row(name, model, runs, [per_rep[r] for r in sorted(per_rep)])
+        row["timed_out_calls"] = len(timeouts)
+        return row
+
+    score = score_claim_grounding(calls, spec)
+    score["per_rep"] = [score_claim_grounding([c for c in calls if c["rep"] == r], spec)
+                        for r in range(1, runs + 1)]
+    labelled = [score[k] for k in ("recall", "specificity", "real")]
+    decided = sum(x["n"] for x in labelled)
+    violations = []
+    if score["errors"]:
+        violations.append(f"judge_errors: {score['errors']}/{len(calls)} calls")
+    if score["invalid"]:
+        violations.append(f"unreadable_replies: {score['invalid']}/{len(calls)} calls")
+    for k in ("recall", "real"):
+        if score[k]["hit"] < score[k]["n"]:
+            violations.append(f"missed_{k}: {score[k]['n'] - score[k]['hit']}/{score[k]['n']}")
+
+    def avg(k):
+        return sum(r.get(k, 0) for r in raw) / len(raw)
+    ec, ed, ped = avg("eval_count"), avg("eval_duration"), avg("prompt_eval_duration")
+    ms = sorted(c["wall_ms"] for c in calls if not c["error"])
+    return {
+        "ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "payload": name,
+        "model": model,
+        "runs": runs,
+        "payload_messages": 1,
+        "prompt_eval_count": round(avg("prompt_eval_count")),
+        "prompt_eval_duration": round(ped),
+        "eval_count": round(ec),
+        "eval_duration": round(ed),
+        "total_duration": round(avg("total_duration")),
+        "done_reasons": sorted({c.get("done_reason") for c in calls if c.get("done_reason")}),
+        "prompt_tps": round(avg("prompt_eval_count") / (ped / 1e9), 1) if ped > 0 else 0,
+        "gen_tps": round(ec / (ed / 1e9), 1) if ed > 0 else 0,
+        # Correct decisions on the labelled tiers (synthetic + real); gray is
+        # reported, not scored, since its labels are defensible, not certain.
+        "facts_score": round(sum(x["hit"] for x in labelled) / decided, 4) if decided else 0.0,
+        "quality_hits": [],
+        "quality_misses": [],
+        "forbidden_violations": [],
+        "schema_violations": violations,
+        "claim_grounding": {**score, "wall_s": ({"median": ms[(len(ms) - 1) // 2] / 1000,
+                                                  "max": ms[-1] / 1000} if ms else None),
+                            "per_call": calls},
+        "timed_out_calls": len(timeouts),
+    }
+
 FACTS_MODES = ("all", "any")
 
 
@@ -1239,6 +1425,9 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
     if spec.get("type") == "log_triage_replay":
         return run_log_triage_one(spec, ollama_url, model, runs, snippet_len, dry_run,
                                   save_responses)
+    if spec.get("type") == "claim_grounding_judge":
+        return run_claim_grounding_one(spec, ollama_url, model, runs, snippet_len, dry_run,
+                                       save_responses)
 
     name = spec["name"]
     facts = spec.get("quality_facts", [])
