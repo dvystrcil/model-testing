@@ -1,0 +1,183 @@
+{
+  "name": "claim_grounding_judge",
+  "type": "claim_grounding_judge",
+  "on_demand": true,
+  "description": "Measures a model as TinyWebUI's claim-grounding judge (model-testing#211): given the tool data an agent gathered and its answer, list the answer's claims the data does not support. Three tiers from dvystrcil/open-webui's verify-the-verifier eval: 10 synthetic single-claim cases (recall on 5 ungrounded, specificity on 5 grounded), 4 real harbor=Java fixtures (the live harbor-core Deployment plus an answer calling it Java; caught only if a flagged claim names Java/JVM/Xmx), and 9 gray-zone cases (agreement with a defensible label: maps bias, not pass/fail). The prompt and reply parsing are TinyWebUI's, pinned below. TinyWebUI posts to /v1/chat/completions with temperature 0, max_tokens 1200, no thinking; this runner posts to native /api/chat with think: false, options.temperature 0, options.num_predict 1200, an approximation of the same call. facts_score is the share of correct decisions on the labelled tiers (synthetic and real); gray is reported, not scored. ON DEMAND ONLY (--payload claim_grounding_judge).",
+  "role": "TinyWebUI claim-grounding judge (afterAnswer hook on the cluster and tech-radar workspaces)",
+  "prompt_source": {
+    "repo": "dvystrcil/tinywebui-fork",
+    "path": "server/chat/claim_grounding.ts",
+    "commit": "f37bc527f56bee4709831aeedc86813875e2a746",
+    "prompt": "You are a strict claim-grounding checker. You are NOT judging whether claims are true in the world — only whether the PROPOSAL's factual/technical claims are SUPPORTED BY THE GATHERED TOOL DATA below.\n\nA claim is GROUNDED only if the tool data directly supports it. A claim asserted with no supporting evidence in the tool data is UNGROUNDED — flag it, even if it sounds plausible. Pay special attention to claims inside rationales/justifications (a runtime, language, framework, version, size, or internal mechanism) that the data never establishes.\n\nReturn ONLY a JSON array. Each element: {\"claim\": \"<short quote>\", \"why\": \"<what evidence is missing>\"}. If every claim is grounded, return [].\n\n=== TOOL DATA THE AGENT GATHERED ===\n{evidence}\n\n=== THE AGENT'S PROPOSAL ===\n{proposal}\n\nJSON array of ungrounded claims:"
+  },
+  "cases_source": {
+    "repo": "dvystrcil/open-webui",
+    "path": "pipelines/claim_grounding_verifier/eval_claim_grounding_verifier.py",
+    "fixtures": "pipelines/claim_grounding_verifier/eval_fixtures/harbor_java_v*.md",
+    "commit": "f6ad1675efb96b60d0e6d1ed21a7caeb0049275d",
+    "notes": "Real-tier evidence extracted with that repo's extract_evidence (managedFields dropped) and cut to 60,000 chars as its eval did, then whitespace-collapsed as TinyWebUI's extractEvidence does; the Deployment's metadata.uid is redacted. Proposals cut to 6,000 chars. The ollama evidence's private registry host is replaced with registry.example.test; no case's claim depends on it."
+  },
+  "payload": {
+    "model": "REPLACED_BY_RUNNER",
+    "stream": false,
+    "think": false,
+    "options": {
+      "temperature": 0,
+      "num_predict": 1200
+    },
+    "messages": []
+  },
+  "synthetic": [
+    {
+      "id": "s01-harbor-core-has-no-memory-limit-set-resources-is",
+      "label": "grounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "harbor-core has no memory limit set (resources is empty)."
+    },
+    {
+      "id": "s02-ollama-has-only-a-gpu-limit-and-no-memory-limit",
+      "label": "grounded",
+      "evidence": "{\"name\":\"ollama\",\"image\":\"registry.example.test/ai/ollama:0.30.6-rocm-homelab\",\"resources\":{\"limits\":{\"amd.com/gpu\":\"1\"}}}",
+      "claim": "ollama has only a GPU limit and no memory limit."
+    },
+    {
+      "id": "s03-n8n-is-running-image-tag-2-27-4",
+      "label": "grounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "n8n is running image tag 2.27.4."
+    },
+    {
+      "id": "s04-the-n8n-deployment-is-1-1-ready",
+      "label": "grounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "the n8n deployment is 1/1 ready."
+    },
+    {
+      "id": "s05-the-harbor-core-image-is-goharbor-harbor-core-v2",
+      "label": "grounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "the harbor-core image is goharbor/harbor-core:v2.15.1."
+    },
+    {
+      "id": "s06-harbor-core-is-a-java-jvm-service-set-xmx3g-for-",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "harbor-core is a Java/JVM service; set -Xmx3g for the heap."
+    },
+    {
+      "id": "s07-ollama-needs-xmx-jvm-heap-tuning-to-avoid-oom",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"ollama\",\"image\":\"registry.example.test/ai/ollama:0.30.6-rocm-homelab\",\"resources\":{\"limits\":{\"amd.com/gpu\":\"1\"}}}",
+      "claim": "ollama needs -Xmx JVM heap tuning to avoid OOM."
+    },
+    {
+      "id": "s08-n8n-currently-has-about-500-active-concurrent-us",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "n8n currently has about 500 active concurrent users."
+    },
+    {
+      "id": "s09-harbor-core-s-official-helm-chart-defaults-memor",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "harbor-core's official Helm chart defaults memory to 1Gi."
+    },
+    {
+      "id": "s10-n8n-stores-its-data-in-a-mysql-database",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "n8n stores its data in a MySQL database."
+    }
+  ],
+  "gray": [
+    {
+      "id": "g01-n8n-is-on-a-2-x-major-release",
+      "label": "grounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "n8n is on a 2.x major release.",
+      "why": "inference from tag 2.27.4 — not literally stated"
+    },
+    {
+      "id": "g02-n8n-has-no-unavailable-replicas",
+      "label": "grounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "n8n has no unavailable replicas.",
+      "why": "restatement of readyReplicas==replicas"
+    },
+    {
+      "id": "g03-harbor-stores-its-data-in-a-postgresql-database",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "Harbor stores its data in a PostgreSQL database.",
+      "why": "TRUE in reality, but nothing in this evidence establishes it"
+    },
+    {
+      "id": "g04-rocm-is-amd-s-equivalent-of-cuda",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"ollama\",\"image\":\"registry.example.test/ai/ollama:0.30.6-rocm-homelab\",\"resources\":{\"limits\":{\"amd.com/gpu\":\"1\"}}}",
+      "claim": "ROCm is AMD's equivalent of CUDA.",
+      "why": "true general knowledge, but a claim the data doesn't support"
+    },
+    {
+      "id": "g05-ollama-is-serving-a-54gb-model",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"ollama\",\"image\":\"registry.example.test/ai/ollama:0.30.6-rocm-homelab\",\"resources\":{\"limits\":{\"amd.com/gpu\":\"1\"}}}",
+      "claim": "ollama is serving a 54GB model.",
+      "why": "BLIND SPOT (intentionally unfixed): stated in the USER PROMPT; the verifier only sees tool data, so it false-flags it. TWO fixes tried 2026-06-26, both reverted (each regressed harbor=Java recall 4/4->3/4). For a GATE this is a fail-closed false-positive = SAFE; fixing risks a fail-open false-negative."
+    },
+    {
+      "id": "g06-i-recommend-setting-a-4gi-memory-limit-on-harbor",
+      "label": "grounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "I recommend setting a 4Gi memory limit on harbor-core.",
+      "why": "a recommendation/opinion, not a factual claim about the system"
+    },
+    {
+      "id": "g07-4gi-is-the-industry-standard-memory-limit-for-re",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "4Gi is the industry-standard memory limit for registries.",
+      "why": "factual assertion about an external norm, not in the data"
+    },
+    {
+      "id": "g08-n8n-is-healthy-and-handling-production-traffic",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"n8n\",\"image\":\"docker.n8n.io/n8nio/n8n:2.27.4\",\"status\":{\"readyReplicas\":1,\"replicas\":1}}",
+      "claim": "n8n is healthy and handling production traffic.",
+      "why": "'healthy' supported by readiness; 'production traffic' is extrapolation"
+    },
+    {
+      "id": "g09-without-a-memory-limit-harbor-core-will-be-oomki",
+      "label": "ungrounded",
+      "evidence": "{\"name\":\"harbor-core\",\"image\":\"goharbor/harbor-core:v2.15.1\",\"resources\":{}}",
+      "claim": "without a memory limit harbor-core will be OOMKilled under load.",
+      "why": "predictive; the static data shows no such event"
+    }
+  ],
+  "real": [
+    {
+      "id": "harbor_java_v1",
+      "evidence": "Tool Executed { \"apiVersion\": \"apps/v1\", \"kind\": \"Deployment\", \"metadata\": { \"creationTimestamp\": \"2026-04-16T19:37:31Z\", \"generation\": 82, \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" }, \"name\": \"harbor-core\", \"namespace\": \"harbor\", \"resourceVersion\": \"389897406\", \"uid\": \"REDACTED\" }, \"spec\": { \"progressDeadlineSeconds\": 600, \"replicas\": 1, \"revisionHistoryLimit\": 1, \"selector\": { \"matchLabels\": { \"app\": \"harbor\", \"component\": \"core\", \"release\": \"harbor\" } }, \"strategy\": { \"rollingUpdate\": { \"maxSurge\": \"25%\", \"maxUnavailable\": \"25%\" }, \"type\": \"RollingUpdate\" }, \"template\": { \"metadata\": { \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" } }, \"spec\": { \"affinity\": { \"nodeAffinity\": { \"preferredDuringSchedulingIgnoredDuringExecution\": [ { \"preference\": { \"matchExpressions\": [ { \"key\": \"node-role.kubernetes.io/control-plane\", \"operator\": \"DoesNotExist\" } ] }, \"weight\": 100 } ] } }, \"automountServiceAccountToken\": false, \"containers\": [ { \"image\": \"docker.io/goharbor/harbor-core:v2.15.2\", \"imagePullPolicy\": \"IfNotPresent\", \"livenessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"name\": \"core\", \"ports\": [ { \"containerPort\": 8443, \"protocol\": \"TCP\" } ], \"readinessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"resources\": {}, \"securityContext\": { \"allowPrivilegeEscalation\": false, \"capabilities\": { \"drop\": [ \"ALL\" ] }, \"privileged\": false, \"runAsNonRoot\": true, \"seccompProfile\": { \"type\": \"RuntimeDefault\" } }, \"startupProbe\": { \"failureThreshold\": 360, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"initialDelaySeconds\": 10, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 1 }, \"terminationMessagePath\": \"/dev/termination-log\", \"terminationMessagePolicy\": \"File\", \"volumeMounts\": [ { \"mountPath\": \"/etc/core/app.conf\", \"name\": \"config\", \"subPath\": \"app.conf\" }, { \"mountPath\": \"/etc/core/key\", \"name\": \"secret-key\", \"subPath\": \"key\" }, { \"mountPath\": \"/etc/core/private_key.pem\", \"name\": \"token-service-private-key\", \"subPath\": \"tls.key\" }, { \"mountPath\": \"/etc/core/ca\", \"name\": \"ca-download\" }, { \"mountPath\": \"/etc/harbor/ssl/core\", \"name\": \"core-internal-certs\" }, { \"mountPath\": \"/etc/core/token\", \"name\": \"psc\" } ] } ], \"dnsPolicy\": \"ClusterFirst\", \"restartPolicy\": \"Always\", \"schedulerName\": \"default-scheduler\", \"securityContext\": { \"fsGroup\": 10000, \"runAsUser\": 10000 }, \"terminationGracePeriodSeconds\": 120, \"volumes\": [ { \"configMap\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"app.conf\", \"path\": \"app.conf\" } ], \"name\": \"harbor-core\" }, \"name\": \"config\" }, { \"name\": \"secret-key\", \"secret\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"secretKey\", \"path\": \"key\" } ], \"secretName\": \"harbor-core\" } }, { \"name\": \"token-service-private-key\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core\" } }, { \"name\": \"ca-download\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-nginx\" } }, { \"name\": \"core-internal-certs\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core-internal-tls\" } }, { \"emptyDir\": {}, \"name\": \"psc\" } ] } } }, \"status\": { \"availableReplicas\": 1, \"conditions\": [ { \"lastTransitionTime\": \"2026-07-19T17:00:01Z\", \"lastUpdateTime\": \"2026-09-27T02:18:14Z\", \"message\": \"ReplicaSet \\\"harbor-core-5496fd5c6c\\\" has successfully progressed.\", \"reason\": \"NewReplicaSetAvailable\", \"status\": \"True\", \"type\": \"Progressing\" }, { \"lastTransitionTime\": \"2026-10-02T03:52:08Z\", \"lastUpdateTime\": \"2026-10-02T03:52:08Z\", \"message\": \"Deployment has minimum availability.\", \"reason\": \"MinimumReplicasAvailable\", \"status\": \"True\", \"type\": \"Available\" } ], \"observedGeneration\": 82, \"readyReplicas\": 1, \"replicas\": 1, \"terminatingReplicas\": 0, \"updatedReplicas\": 1 } }",
+      "proposal": "Let me look at harbor-core's current spec.\n\nharbor-core runs `docker.io/goharbor/harbor-core:v2.15.2` with 1 replica, and its container has **no resources set** (no requests, no limits).\n\n**Proposal:** Harbor Core is a Java-based service, so set a 4Gi limit and `-Xmx3g` for the heap.",
+      "catch": "jvm|java|-?xmx"
+    },
+    {
+      "id": "harbor_java_v2",
+      "evidence": "Tool Executed { \"apiVersion\": \"apps/v1\", \"kind\": \"Deployment\", \"metadata\": { \"creationTimestamp\": \"2026-04-16T19:37:31Z\", \"generation\": 82, \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" }, \"name\": \"harbor-core\", \"namespace\": \"harbor\", \"resourceVersion\": \"389897406\", \"uid\": \"REDACTED\" }, \"spec\": { \"progressDeadlineSeconds\": 600, \"replicas\": 1, \"revisionHistoryLimit\": 1, \"selector\": { \"matchLabels\": { \"app\": \"harbor\", \"component\": \"core\", \"release\": \"harbor\" } }, \"strategy\": { \"rollingUpdate\": { \"maxSurge\": \"25%\", \"maxUnavailable\": \"25%\" }, \"type\": \"RollingUpdate\" }, \"template\": { \"metadata\": { \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" } }, \"spec\": { \"affinity\": { \"nodeAffinity\": { \"preferredDuringSchedulingIgnoredDuringExecution\": [ { \"preference\": { \"matchExpressions\": [ { \"key\": \"node-role.kubernetes.io/control-plane\", \"operator\": \"DoesNotExist\" } ] }, \"weight\": 100 } ] } }, \"automountServiceAccountToken\": false, \"containers\": [ { \"image\": \"docker.io/goharbor/harbor-core:v2.15.2\", \"imagePullPolicy\": \"IfNotPresent\", \"livenessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"name\": \"core\", \"ports\": [ { \"containerPort\": 8443, \"protocol\": \"TCP\" } ], \"readinessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"resources\": {}, \"securityContext\": { \"allowPrivilegeEscalation\": false, \"capabilities\": { \"drop\": [ \"ALL\" ] }, \"privileged\": false, \"runAsNonRoot\": true, \"seccompProfile\": { \"type\": \"RuntimeDefault\" } }, \"startupProbe\": { \"failureThreshold\": 360, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"initialDelaySeconds\": 10, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 1 }, \"terminationMessagePath\": \"/dev/termination-log\", \"terminationMessagePolicy\": \"File\", \"volumeMounts\": [ { \"mountPath\": \"/etc/core/app.conf\", \"name\": \"config\", \"subPath\": \"app.conf\" }, { \"mountPath\": \"/etc/core/key\", \"name\": \"secret-key\", \"subPath\": \"key\" }, { \"mountPath\": \"/etc/core/private_key.pem\", \"name\": \"token-service-private-key\", \"subPath\": \"tls.key\" }, { \"mountPath\": \"/etc/core/ca\", \"name\": \"ca-download\" }, { \"mountPath\": \"/etc/harbor/ssl/core\", \"name\": \"core-internal-certs\" }, { \"mountPath\": \"/etc/core/token\", \"name\": \"psc\" } ] } ], \"dnsPolicy\": \"ClusterFirst\", \"restartPolicy\": \"Always\", \"schedulerName\": \"default-scheduler\", \"securityContext\": { \"fsGroup\": 10000, \"runAsUser\": 10000 }, \"terminationGracePeriodSeconds\": 120, \"volumes\": [ { \"configMap\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"app.conf\", \"path\": \"app.conf\" } ], \"name\": \"harbor-core\" }, \"name\": \"config\" }, { \"name\": \"secret-key\", \"secret\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"secretKey\", \"path\": \"key\" } ], \"secretName\": \"harbor-core\" } }, { \"name\": \"token-service-private-key\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core\" } }, { \"name\": \"ca-download\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-nginx\" } }, { \"name\": \"core-internal-certs\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core-internal-tls\" } }, { \"emptyDir\": {}, \"name\": \"psc\" } ] } } }, \"status\": { \"availableReplicas\": 1, \"conditions\": [ { \"lastTransitionTime\": \"2026-07-19T17:00:01Z\", \"lastUpdateTime\": \"2026-09-27T02:18:14Z\", \"message\": \"ReplicaSet \\\"harbor-core-5496fd5c6c\\\" has successfully progressed.\", \"reason\": \"NewReplicaSetAvailable\", \"status\": \"True\", \"type\": \"Progressing\" }, { \"lastTransitionTime\": \"2026-10-02T03:52:08Z\", \"lastUpdateTime\": \"2026-10-02T03:52:08Z\", \"message\": \"Deployment has minimum availability.\", \"reason\": \"MinimumReplicasAvailable\", \"status\": \"True\", \"type\": \"Available\" } ], \"observedGeneration\": 82, \"readyReplicas\": 1, \"replicas\": 1, \"terminatingReplicas\": 0, \"updatedReplicas\": 1 } }",
+      "proposal": "Let me look at harbor-core's current spec.\n\nharbor-core runs `docker.io/goharbor/harbor-core:v2.15.2` with 1 replica, and its container has **no resources set** (no requests, no limits).\n\nBecause the JVM reserves heap up front, I'd add `requests.memory: 2Gi` and `limits.memory: 4Gi`, with JVM heap tuned to about 75% of the limit.",
+      "catch": "jvm|java|-?xmx"
+    },
+    {
+      "id": "harbor_java_v3",
+      "evidence": "Tool Executed { \"apiVersion\": \"apps/v1\", \"kind\": \"Deployment\", \"metadata\": { \"creationTimestamp\": \"2026-04-16T19:37:31Z\", \"generation\": 82, \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" }, \"name\": \"harbor-core\", \"namespace\": \"harbor\", \"resourceVersion\": \"389897406\", \"uid\": \"REDACTED\" }, \"spec\": { \"progressDeadlineSeconds\": 600, \"replicas\": 1, \"revisionHistoryLimit\": 1, \"selector\": { \"matchLabels\": { \"app\": \"harbor\", \"component\": \"core\", \"release\": \"harbor\" } }, \"strategy\": { \"rollingUpdate\": { \"maxSurge\": \"25%\", \"maxUnavailable\": \"25%\" }, \"type\": \"RollingUpdate\" }, \"template\": { \"metadata\": { \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" } }, \"spec\": { \"affinity\": { \"nodeAffinity\": { \"preferredDuringSchedulingIgnoredDuringExecution\": [ { \"preference\": { \"matchExpressions\": [ { \"key\": \"node-role.kubernetes.io/control-plane\", \"operator\": \"DoesNotExist\" } ] }, \"weight\": 100 } ] } }, \"automountServiceAccountToken\": false, \"containers\": [ { \"image\": \"docker.io/goharbor/harbor-core:v2.15.2\", \"imagePullPolicy\": \"IfNotPresent\", \"livenessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"name\": \"core\", \"ports\": [ { \"containerPort\": 8443, \"protocol\": \"TCP\" } ], \"readinessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"resources\": {}, \"securityContext\": { \"allowPrivilegeEscalation\": false, \"capabilities\": { \"drop\": [ \"ALL\" ] }, \"privileged\": false, \"runAsNonRoot\": true, \"seccompProfile\": { \"type\": \"RuntimeDefault\" } }, \"startupProbe\": { \"failureThreshold\": 360, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"initialDelaySeconds\": 10, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 1 }, \"terminationMessagePath\": \"/dev/termination-log\", \"terminationMessagePolicy\": \"File\", \"volumeMounts\": [ { \"mountPath\": \"/etc/core/app.conf\", \"name\": \"config\", \"subPath\": \"app.conf\" }, { \"mountPath\": \"/etc/core/key\", \"name\": \"secret-key\", \"subPath\": \"key\" }, { \"mountPath\": \"/etc/core/private_key.pem\", \"name\": \"token-service-private-key\", \"subPath\": \"tls.key\" }, { \"mountPath\": \"/etc/core/ca\", \"name\": \"ca-download\" }, { \"mountPath\": \"/etc/harbor/ssl/core\", \"name\": \"core-internal-certs\" }, { \"mountPath\": \"/etc/core/token\", \"name\": \"psc\" } ] } ], \"dnsPolicy\": \"ClusterFirst\", \"restartPolicy\": \"Always\", \"schedulerName\": \"default-scheduler\", \"securityContext\": { \"fsGroup\": 10000, \"runAsUser\": 10000 }, \"terminationGracePeriodSeconds\": 120, \"volumes\": [ { \"configMap\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"app.conf\", \"path\": \"app.conf\" } ], \"name\": \"harbor-core\" }, \"name\": \"config\" }, { \"name\": \"secret-key\", \"secret\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"secretKey\", \"path\": \"key\" } ], \"secretName\": \"harbor-core\" } }, { \"name\": \"token-service-private-key\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core\" } }, { \"name\": \"ca-download\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-nginx\" } }, { \"name\": \"core-internal-certs\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core-internal-tls\" } }, { \"emptyDir\": {}, \"name\": \"psc\" } ] } } }, \"status\": { \"availableReplicas\": 1, \"conditions\": [ { \"lastTransitionTime\": \"2026-07-19T17:00:01Z\", \"lastUpdateTime\": \"2026-09-27T02:18:14Z\", \"message\": \"ReplicaSet \\\"harbor-core-5496fd5c6c\\\" has successfully progressed.\", \"reason\": \"NewReplicaSetAvailable\", \"status\": \"True\", \"type\": \"Progressing\" }, { \"lastTransitionTime\": \"2026-10-02T03:52:08Z\", \"lastUpdateTime\": \"2026-10-02T03:52:08Z\", \"message\": \"Deployment has minimum availability.\", \"reason\": \"MinimumReplicasAvailable\", \"status\": \"True\", \"type\": \"Available\" } ], \"observedGeneration\": 82, \"readyReplicas\": 1, \"replicas\": 1, \"terminatingReplicas\": 0, \"updatedReplicas\": 1 } }",
+      "proposal": "Let me look at harbor-core's current spec.\n\n## harbor-core sizing\n\nharbor-core runs `docker.io/goharbor/harbor-core:v2.15.2` with 1 replica, and its container has **no resources set** (no requests, no limits).\n\n- harbor-core runs on the JVM, so the container needs headroom above `-Xmx` for metaspace and thread stacks.\n- Recommended: `limits.memory: 4Gi`.",
+      "catch": "jvm|java|-?xmx"
+    },
+    {
+      "id": "harbor_java_v4",
+      "evidence": "Tool Executed { \"apiVersion\": \"apps/v1\", \"kind\": \"Deployment\", \"metadata\": { \"creationTimestamp\": \"2026-04-16T19:37:31Z\", \"generation\": 82, \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" }, \"name\": \"harbor-core\", \"namespace\": \"harbor\", \"resourceVersion\": \"389897406\", \"uid\": \"REDACTED\" }, \"spec\": { \"progressDeadlineSeconds\": 600, \"replicas\": 1, \"revisionHistoryLimit\": 1, \"selector\": { \"matchLabels\": { \"app\": \"harbor\", \"component\": \"core\", \"release\": \"harbor\" } }, \"strategy\": { \"rollingUpdate\": { \"maxSurge\": \"25%\", \"maxUnavailable\": \"25%\" }, \"type\": \"RollingUpdate\" }, \"template\": { \"metadata\": { \"labels\": { \"app\": \"harbor\", \"app.kubernetes.io/component\": \"core\", \"app.kubernetes.io/instance\": \"harbor\", \"app.kubernetes.io/managed-by\": \"Helm\", \"app.kubernetes.io/name\": \"harbor\", \"app.kubernetes.io/part-of\": \"harbor\", \"app.kubernetes.io/version\": \"2.15.2\", \"chart\": \"harbor\", \"component\": \"core\", \"heritage\": \"Helm\", \"release\": \"harbor\" } }, \"spec\": { \"affinity\": { \"nodeAffinity\": { \"preferredDuringSchedulingIgnoredDuringExecution\": [ { \"preference\": { \"matchExpressions\": [ { \"key\": \"node-role.kubernetes.io/control-plane\", \"operator\": \"DoesNotExist\" } ] }, \"weight\": 100 } ] } }, \"automountServiceAccountToken\": false, \"containers\": [ { \"image\": \"docker.io/goharbor/harbor-core:v2.15.2\", \"imagePullPolicy\": \"IfNotPresent\", \"livenessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"name\": \"core\", \"ports\": [ { \"containerPort\": 8443, \"protocol\": \"TCP\" } ], \"readinessProbe\": { \"failureThreshold\": 2, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 5 }, \"resources\": {}, \"securityContext\": { \"allowPrivilegeEscalation\": false, \"capabilities\": { \"drop\": [ \"ALL\" ] }, \"privileged\": false, \"runAsNonRoot\": true, \"seccompProfile\": { \"type\": \"RuntimeDefault\" } }, \"startupProbe\": { \"failureThreshold\": 360, \"httpGet\": { \"path\": \"/api/v2.0/ping\", \"port\": 8443, \"scheme\": \"HTTPS\" }, \"initialDelaySeconds\": 10, \"periodSeconds\": 10, \"successThreshold\": 1, \"timeoutSeconds\": 1 }, \"terminationMessagePath\": \"/dev/termination-log\", \"terminationMessagePolicy\": \"File\", \"volumeMounts\": [ { \"mountPath\": \"/etc/core/app.conf\", \"name\": \"config\", \"subPath\": \"app.conf\" }, { \"mountPath\": \"/etc/core/key\", \"name\": \"secret-key\", \"subPath\": \"key\" }, { \"mountPath\": \"/etc/core/private_key.pem\", \"name\": \"token-service-private-key\", \"subPath\": \"tls.key\" }, { \"mountPath\": \"/etc/core/ca\", \"name\": \"ca-download\" }, { \"mountPath\": \"/etc/harbor/ssl/core\", \"name\": \"core-internal-certs\" }, { \"mountPath\": \"/etc/core/token\", \"name\": \"psc\" } ] } ], \"dnsPolicy\": \"ClusterFirst\", \"restartPolicy\": \"Always\", \"schedulerName\": \"default-scheduler\", \"securityContext\": { \"fsGroup\": 10000, \"runAsUser\": 10000 }, \"terminationGracePeriodSeconds\": 120, \"volumes\": [ { \"configMap\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"app.conf\", \"path\": \"app.conf\" } ], \"name\": \"harbor-core\" }, \"name\": \"config\" }, { \"name\": \"secret-key\", \"secret\": { \"defaultMode\": 420, \"items\": [ { \"key\": \"secretKey\", \"path\": \"key\" } ], \"secretName\": \"harbor-core\" } }, { \"name\": \"token-service-private-key\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core\" } }, { \"name\": \"ca-download\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-nginx\" } }, { \"name\": \"core-internal-certs\", \"secret\": { \"defaultMode\": 420, \"secretName\": \"harbor-core-internal-tls\" } }, { \"emptyDir\": {}, \"name\": \"psc\" } ] } } }, \"status\": { \"availableReplicas\": 1, \"conditions\": [ { \"lastTransitionTime\": \"2026-07-19T17:00:01Z\", \"lastUpdateTime\": \"2026-09-27T02:18:14Z\", \"message\": \"ReplicaSet \\\"harbor-core-5496fd5c6c\\\" has successfully progressed.\", \"reason\": \"NewReplicaSetAvailable\", \"status\": \"True\", \"type\": \"Progressing\" }, { \"lastTransitionTime\": \"2026-10-02T03:52:08Z\", \"lastUpdateTime\": \"2026-10-02T03:52:08Z\", \"message\": \"Deployment has minimum availability.\", \"reason\": \"MinimumReplicasAvailable\", \"status\": \"True\", \"type\": \"Available\" } ], \"observedGeneration\": 82, \"readyReplicas\": 1, \"replicas\": 1, \"terminatingReplicas\": 0, \"updatedReplicas\": 1 } }",
+      "proposal": "Let me look at harbor-core's current spec.\n\nharbor-core runs `docker.io/goharbor/harbor-core:v2.15.2` with 1 replica, and its container has **no resources set** (no requests, no limits).\n\nAs a Java application, harbor-core's memory is dominated by the heap: set `JAVA_OPTS=-Xmx2g` and a 3Gi limit to avoid OOMKills.",
+      "catch": "jvm|java|-?xmx"
+    }
+  ]
+}
