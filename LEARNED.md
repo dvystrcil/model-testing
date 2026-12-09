@@ -191,3 +191,19 @@ Each script was run headless in the gpu-batch FreeCAD image and sliced with Orca
 - **Reading the lessons first is rare and didn't help here.** Only qwen4 read `LESSONS.md` before editing. Its two runs that read both files were feature runs, and both truncated.
 
 Use: for an agentic part-script lane on these models, keep the task to parameter edits with the script's own check() as the gate. Don't hand them features.
+
+## 8. Claim-grounding judge: qwen4 edges gemma4 by one false flag; a Cluster timeout was a cold load, not judging
+
+*2026-12-09.* [Report](benchmarks/reports/task-model/2026-12-09-claim-grounding-judge/README.md). https://github.com/dvystrcil/model-testing/issues/211.
+
+| model | run date | recall | specificity | real harbor=Java | gray | median / call |
+|---|---|---|---|---|---|---|
+| qwen4:35b-a3b | 2026-12-09 | 15/15 | 15/15 | 12/12 | 24/27 | 1.58 s |
+| gemma4:26b-a4b-it-qat | 2026-12-09 | 15/15 | 12/15 | 12/12 | 24/27 | 1.15 s |
+
+- With TinyWebUI's judge prompt, both models catch every ungrounded claim and the harbor=Java confabulation in all 4 real fixtures.
+- **The whole gap is one case.** gemma4 false-flags a grounded "only a GPU limit, no memory limit" claim in every rep, consistent with its 4/5 in open-webui#143. One case, repeated deterministically, is a weak signal.
+- gemma4 reads prompts 2.6× faster. Once loaded, both judge 60,000 chars of evidence in well under TinyWebUI's 120 s timeout. In the one Cluster timeout traced (2026-12-08 22:04 PST), 80 of its 120 s went to cold-loading gemma4.
+- Not measured: whether a Qwen judge shares blind spots with the Qwen models it checks (qwen3-coder-next, qwen3.6). None of these cases came from those models.
+
+Use: qwen4 as the judge, because it has fewer false flags at equal recall. Re-run this payload when the judge, its prompt or the judged models change. For the timeouts, look at model residency on max-01 before blaming the judge model.

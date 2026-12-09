@@ -56,6 +56,10 @@ OWUI in-chat rendering tools (Inline Visualizer, OpenUI) × local models. Harnes
 Picks for OWUI's `TASK_MODEL` env (handles follow-up suggestions, title
 generation, and similar small background classification calls).
 
+- [2026-12-09 — claim-grounding-judge](task-model/2026-12-09-claim-grounding-judge/README.md)
+  TinyWebUI's claim-grounding judge, runs=3, TinyWebUI's prompt over the open-webui eval: `qwen4:35b-a3b` recall 15/15,
+  **specificity 15/15**, real 12/12, gray 24/27; `gemma4:26b-a4b-it-qat` the same but **specificity 12/15** (one true claim
+  false-flagged every rep). gemma4 reads prompts 2.6× faster. On-demand payload `claim_grounding_judge`. (model-testing#211)
 - [2026-11-19 — log-triage-replay](task-model/2026-11-19-log-triage-replay/README.md)
   Log Analysis Agent's `Ollama Triage` call replayed on 31 real (redacted) runs, 2 reps,
   `gemma4:26b-a4b-it-qat` vs `qwen3.6:35b` → gemma is **not better on missed real problems**
