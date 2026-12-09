@@ -1,0 +1,2 @@
+{"type": "metadata", "ts": "2026-12-09T06:40:00Z", "ollama_url": "http://ollama.ollama.svc:11434", "ollama_version": "0.41.2", "hostname": "model-testing-runner-runner-x1y2z", "git_commit": "90c710d", "git_dirty": false}
+{"model": "gemma4:26b-a4b-it-qat", "payload": "claim_grounding_judge", "runs": 3, "facts_score": 0.9286, "forbidden_violations": [], "eval_count": 60, "eval_duration": 1100000000, "gen_tps": 54.1}
