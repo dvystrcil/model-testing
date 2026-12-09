@@ -973,6 +973,205 @@ def run_log_triage_one(spec: dict, ollama_url: str, model: str, runs: int,
 
 
 
+# ---------------------------------------------------------------- release_notes_replay
+# open-terminal-docker's `Generate AI release notes` step (release.yml), the
+# last live caller of gemma4:31b, replayed over its recent releases. The
+# step's PROMPT line is vendored verbatim; rendering reproduces bash: "\n"
+# inside double quotes stays a literal backslash-n (jq --arg passes it on),
+# while COMMITS comes from jq join("\n") and so holds real newlines.
+
+_RN_VARS = {"TAG", "PREV_TAG", "COMMITS"}
+_RN_PREAMBLE_OK = ("#", "-", "*", "|", ">")
+_RN_SIGNOFF = re.compile(r"\b(let me know|hope (this|that|you)|feel free|enjoy|happy (coding|hacking)"
+                         r"|cheers|thank you|thanks)\b", re.I)
+_RN_NO_CHANGES = re.compile(r"\bno\b[^.\n]*\bchanges?\b|\bnothing (new|changed)\b", re.I)
+_RN_STOP = {"update", "updated", "with", "from", "that", "this", "into", "when", "than",
+            "chore", "deps", "build"}
+
+
+def render_release_notes_prompt(spec: dict, case: dict) -> str:
+    line = spec["prompt_source"]["prompt_line"]
+    m = re.fullmatch(r'PROMPT="(.*)"', line)
+    if not m:
+        raise ValueError("prompt_line is not PROMPT=\"...\"")
+    template = m.group(1)
+    names = set(re.findall(r"\$\{([^}]*)\}", template))
+    if names != _RN_VARS or re.search(r"\$(?!\{)|`|\\[^n]", template):
+        # A re-vendored step that interpolates or escapes something new must
+        # fail loudly, not render a prompt with a hole in it.
+        raise ValueError(f"prompt_line changed shape: {sorted(names)}")
+    values = {"TAG": case["tag"], "PREV_TAG": case["prev_tag"],
+              "COMMITS": "\n".join(case["commits"])}
+    # One pass, so a commit subject containing "${...}" is never re-expanded.
+    return re.sub(r"\$\{([^}]*)\}", lambda x: values[x.group(1)], template)
+
+
+def _rn_refs(text: str) -> list[str]:
+    """#N issue refs, dotted versions (3+ parts) and hex SHAs, in order."""
+    found = []
+    for m in re.finditer(r"#(\d+)|\bv?(\d+\.\d+(?:\.\d+)+)\b|\b([0-9a-f]{7,40})\b", text):
+        if m.group(1):
+            ref = f"#{m.group(1)}"
+        elif m.group(2):
+            ref = m.group(2)
+        else:
+            ref = m.group(3)
+            if not (re.search(r"[a-f]", ref) and re.search(r"\d", ref)):
+                continue
+        if ref not in found:
+            found.append(ref)
+    return found
+
+
+def _rn_commit_covered(subject: str, notes_lc: str) -> bool:
+    rest = re.sub(r"^\w+(\([^)]*\))?!?:\s*", "", subject)
+    pr = re.findall(r"#\d+", rest)
+    rest = re.sub(r"\([\w-]*#\d+\)", "", rest)
+    # A cited PR number covers the commit. Otherwise half its words must
+    # appear; tokens with a digit (SHAs, timestamps, versions) are left out,
+    # since a user-facing note rightly drops them.
+    if any(re.search(rf"{p}(?!\d)", notes_lc) for p in pr):
+        return True
+    toks = [t for t in (w.lower().strip("./-") for w in re.findall(r"[A-Za-z0-9][\w./-]*", rest))
+            if len(t) >= 4 and t not in _RN_STOP and not re.search(r"\d", t)]
+    return bool(toks) and sum(t in notes_lc for t in toks) * 2 >= len(toks)
+
+
+def score_release_notes(notes: str, case: dict, prompt: str) -> dict:
+    """Problems with one answer, judged without a model.
+
+    problems: empty, preamble, signoff, fenced, invented_refs (a #N, version
+    or SHA not in the prompt), changes_without_commits (list items for a
+    release whose compare was empty). Coverage (commits the notes mention)
+    is reported but is not a problem: "user-focused" lets a writer drop CI
+    chores. Coverage is a token-overlap heuristic, not a reading.
+    """
+    text = strip_think(notes or "")
+    n = len(case["commits"])
+    out = {"problems": [], "invented_refs": [], "commits": n, "covered": 0}
+    if not text.strip():
+        out["problems"].append("empty")
+        return out
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if lines[0].startswith("```"):
+        out["problems"].append("fenced")
+        lines = [l for l in lines if not l.startswith("```")] or [""]
+    if not lines[0].startswith(_RN_PREAMBLE_OK):
+        out["problems"].append("preamble")
+    if not lines[-1].startswith(_RN_PREAMBLE_OK[1:]) and _RN_SIGNOFF.search(lines[-1]):
+        out["problems"].append("signoff")
+    prompt_refs = set(_rn_refs(prompt))
+    out["invented_refs"] = [r for r in _rn_refs(text) if r not in prompt_refs]
+    if out["invented_refs"]:
+        out["problems"].append("invented_refs")
+    if n == 0:
+        items = [l for l in lines if re.match(r"^([-*]|\d+\.)\s", l)]
+        if any(not _RN_NO_CHANGES.search(l) for l in items):
+            out["problems"].append("changes_without_commits")
+    low = text.lower()
+    out["covered"] = sum(_rn_commit_covered(c, low) for c in case["commits"])
+    return out
+
+
+def run_release_notes_one(spec: dict, ollama_url: str, model: str, runs: int,
+                          snippet_len: int, dry_run: bool) -> dict | None:
+    name, cases = spec["name"], spec["cases"]
+    cap_s = spec["prompt_source"]["production_timeout_s"]
+    info(f"payload={name}  model={model}  type=release_notes_replay  cases={len(cases)}  runs={runs}")
+    if dry_run:
+        print(f"  [dry-run] would POST {len(cases) * runs} requests to {ollama_url}/api/chat")
+        return None
+
+    calls, raw, timeouts = [], [], []
+    for rep in range(1, runs + 1):
+        for case in cases:
+            prompt = render_release_notes_prompt(spec, case)
+            payload = json.loads(json.dumps(spec["payload"]))
+            payload["model"] = model
+            payload["stream"] = False
+            payload["messages"] = [{"role": "user", "content": prompt}]
+            apply_generation_limit(payload)
+            t0 = time.monotonic()
+            try:
+                resp = ollama_chat(ollama_url, payload)
+            except Exception as e:                     # noqa: BLE001 - recorded
+                info(f"rep {rep} {case['id']} ERROR: {e}")
+                if is_timeout(e):
+                    timeouts.append({"rep": rep,
+                                     "elapsed_seconds": round(time.monotonic() - t0, 1),
+                                     "timeout_seconds": http_timeout_for(payload)})
+                continue
+            wall_s = round(time.monotonic() - t0, 2)
+            # Kept as returned: the step publishes the raw response.
+            content = resp.get("message", {}).get("content", "") or ""
+            s = score_release_notes(content, case, prompt)
+            if wall_s > cap_s:
+                s["problems"].append("over_cap")
+            if resp.get("done_reason") == "length":
+                s["problems"].append("truncated")
+            info(f"rep {rep} {case['id']} problems={s['problems'] or 'none'} "
+                 f"covered={s['covered']}/{s['commits']} {wall_s}s")
+            raw.append(resp)
+            calls.append({"case": case["id"], "rep": rep, **s, "wall_s": wall_s,
+                          "load_s": round((resp.get("load_duration") or 0) / 1e9, 2),
+                          "done_reason": resp.get("done_reason", ""),
+                          "eval_count": resp.get("eval_count", 0),
+                          # Notes are short and read by hand: keep every one whole.
+                          "content": content})
+    if not calls:
+        if not timeouts:
+            return None
+        per_rep = {}
+        for t in timeouts:
+            if t["elapsed_seconds"] >= per_rep.get(t["rep"], {"elapsed_seconds": -1})["elapsed_seconds"]:
+                per_rep[t["rep"]] = t
+        row = timed_out_row(name, model, runs, [per_rep[r] for r in sorted(per_rep)])
+        row["timed_out_calls"] = len(timeouts)
+        return row
+
+    counts: dict = {}
+    for c in calls:
+        for p in c["problems"]:
+            counts[p] = counts.get(p, 0) + 1
+    clean = sum(not c["problems"] for c in calls)
+    total_commits = sum(c["commits"] for c in calls)
+    walls = sorted(c["wall_s"] for c in calls)
+    summary = {"calls": len(calls), "clean": clean, "problem_counts": counts,
+               "coverage": round(sum(c["covered"] for c in calls) / total_commits, 4)
+               if total_commits else None,
+               "wall_s": {"median": walls[(len(walls) - 1) // 2],
+                          "p90": walls[math.ceil(0.9 * len(walls)) - 1], "max": walls[-1]},
+               "production_timeout_s": cap_s, "per_call": calls}
+
+    def avg(k):
+        return sum(r.get(k, 0) or 0 for r in raw) / len(raw)
+    ec, ed, ped = avg("eval_count"), avg("eval_duration"), avg("prompt_eval_duration")
+    return {
+        "ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "payload": name,
+        "model": model,
+        "runs": runs,
+        "payload_messages": 1,
+        "prompt_eval_count": round(avg("prompt_eval_count")),
+        "prompt_eval_duration": round(ped),
+        "eval_count": round(ec),
+        "eval_duration": round(ed),
+        "total_duration": round(avg("total_duration")),
+        "done_reasons": sorted({c["done_reason"] for c in calls if c["done_reason"]}),
+        "prompt_tps": round(avg("prompt_eval_count") / (ped / 1e9), 1) if ped > 0 else 0,
+        "gen_tps": round(ec / (ed / 1e9), 1) if ed > 0 else 0,
+        # Share of answers with no problem at all: the closest thing to a
+        # facts score this has.
+        "facts_score": round(clean / len(calls), 4),
+        "quality_hits": [],
+        "quality_misses": [],
+        "forbidden_violations": [],
+        "schema_violations": [f"{p}: {k}/{len(calls)} calls" for p, k in sorted(counts.items())],
+        "release_notes": summary,
+        "timed_out_calls": len(timeouts),
+    }
+
+
 # ---------------------------------------------------------------- claim_grounding_judge
 # model-testing#211: a model as TinyWebUI's claim-grounding judge. Cases are
 # dvystrcil/open-webui's verify-the-verifier eval; the prompt and the reply
@@ -1425,6 +1624,8 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
     if spec.get("type") == "log_triage_replay":
         return run_log_triage_one(spec, ollama_url, model, runs, snippet_len, dry_run,
                                   save_responses)
+    if spec.get("type") == "release_notes_replay":
+        return run_release_notes_one(spec, ollama_url, model, runs, snippet_len, dry_run)
     if spec.get("type") == "claim_grounding_judge":
         return run_claim_grounding_one(spec, ollama_url, model, runs, snippet_len, dry_run,
                                        save_responses)
