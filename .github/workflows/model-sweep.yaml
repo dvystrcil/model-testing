@@ -35,6 +35,11 @@ on:
         description: 'Re-analyze an EXISTING sweep instead of running one. Give a previous run id; the sweep matrix is skipped and the analyze job reads that run''s results off the PVC. Recovers a lost Claude summary in ~2min instead of a 13h re-sweep.'
         required: false
         default: ''
+      save_responses:
+        description: 'Keep the full response text (last of the N runs) in the result JSONL, not just the 300-char snippet. For diagnosing a low score without a local re-run (#210).'
+        type: boolean
+        required: false
+        default: false
 
 # Single-sweep mutex: queue subsequent runs instead of cancelling the
 # in-progress one. gfx1151 ollama wedge fear (project_ollama_wedge_mode):
@@ -135,6 +140,8 @@ jobs:
         id: cache-key
         env:
           OLLAMA_VERSION: ${{ steps.ollama.outputs.version }}
+          # A string here ("true"/"false"); '' when a dispatch omits it.
+          SAVE_RESPONSES: ${{ github.event.inputs.save_responses }}
         run: |
           PAYLOAD_HASH=$(sha256sum benchmarks/payloads/${{ matrix.payload }}.json | cut -c1-16)
           MODELS_HASH=$(sha256sum models.yaml | cut -c1-16)
@@ -155,6 +162,12 @@ jobs:
           RUNS="${{ github.event.inputs.runs || '3' }}"
           MODEL="${{ github.event.inputs.model || 'all' }}"
           SYSPROMPT_HASH=$(echo -n "${{ github.event.inputs.system_prompt }}" | sha256sum | cut -c1-8)
+          # --save-responses changes what a run PRODUCES (full text vs a
+          # snippet), so a true run must not restore a false run's results
+          # (#210). Appended only when true: the key every earlier sweep was
+          # cached under stays valid for the default.
+          SAVE_SUFFIX=""
+          if [ "$SAVE_RESPONSES" = "true" ]; then SAVE_SUFFIX="-saveresp"; fi
           # v2 salt: every pre-existing entry is discarded. Entries
           # written before 2026-08-16 claim to represent a
           # models.yaml they hold no results for — qwen3.8:27b was
@@ -163,7 +176,7 @@ jobs:
           # models.yaml anyway. Those entries would keep serving a
           # 2-model answer to a 3-model question forever, and
           # fixing the pull would not dislodge them.
-          KEY="sweep-v2-${{ matrix.payload }}-p${PAYLOAD_HASH}-m${MODELS_HASH}-r${RUNS}-m${MODEL}-s${SYSPROMPT_HASH}-o${OLLAMA_VERSION}-h${HARNESS_HASH}"
+          KEY="sweep-v2-${{ matrix.payload }}-p${PAYLOAD_HASH}-m${MODELS_HASH}-r${RUNS}-m${MODEL}-s${SYSPROMPT_HASH}-o${OLLAMA_VERSION}-h${HARNESS_HASH}${SAVE_SUFFIX}"
           echo "key=$KEY" >> "$GITHUB_OUTPUT"
           echo "Cache key: $KEY"
 
@@ -225,6 +238,9 @@ jobs:
         if: steps.cache-restore.outputs.cache-hit != 'true'
         env:
           OLLAMA_URL: http://ollama.ollama.svc.cluster.local
+          # github.event.inputs carries booleans as strings; '' when absent
+          # (resweep-on-upgrade.yaml does not name it), which means false.
+          SAVE_RESPONSES: ${{ github.event.inputs.save_responses }}
         run: |
           ARGS=(--ollama "$OLLAMA_URL"
                 --payload "${{ matrix.payload }}"
@@ -235,6 +251,9 @@ jobs:
             ARGS+=(--system-prompt "${{ github.event.inputs.system_prompt }}")
           [ -n "${{ github.event.inputs.temperature }}" ] && \
             ARGS+=(--temperature "${{ github.event.inputs.temperature }}")
+          if [ "$SAVE_RESPONSES" = "true" ]; then
+            ARGS+=(--save-responses)
+          fi
           python benchmarks/run_benchmark.py "${ARGS[@]}"
 
       # A cache entry is an ASSERTION that this key's result is complete.
