@@ -1062,6 +1062,7 @@ def build_prompt(table: str, results: list[dict], meta: dict | None, agentic: li
 
 ## Scoring
 - `facts_score`: fraction of required facts present (higher is better, 100% = passed)
+- `intersection_hits`: required facts matched in every run of the cell (`quality_hits` in older rows means the same) — with runs>1 and any-of scoring this can be empty on a 100% cell, because each run may match a different fact; what each run matched is in `per_run[].hits`
 - `forbidden_violations`: terms that must NOT appear — any violation is a hard failure (hallucinated field, scope violation, dangerous config)
 - `schema_violations`: unknown field names detected by `kubectl apply --dry-run=client` against the live K8s API schema — null means payload does not use schema validation; empty list means schema is clean; non-empty means the model invented field names not present in the K8s spec (catches novel hallucinations beyond the keyword forbidden list)
 - `gen_tps`: tokens/sec generation speed
