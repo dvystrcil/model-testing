@@ -12,6 +12,7 @@ Usage:
 import argparse
 import datetime
 import difflib
+import hashlib
 import json
 import math
 import re
@@ -128,14 +129,57 @@ def apply_generation_limit(payload: dict,
     return payload
 
 
-def collect_metadata(ollama_url: str) -> dict:
+# model-testing#207: the files model-sweep.yaml hashes into HARNESS_HASH for
+# its cache key, in the same order. harness_hash() reproduces that shell
+# pipeline, so the report and the cache key name the same harness; a test
+# runs the workflow's own line and compares.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+HARNESS_FILES = ("benchmarks/run_benchmark.py", "benchmarks/cad_replay.py")
+
+
+def harness_hash(root: Path = REPO_ROOT) -> str:
+    """`sha256sum <files> | sha256sum | cut -c1-16`, in Python."""
+    listing = "".join(
+        f"{hashlib.sha256((root / f).read_bytes()).hexdigest()}  {f}\n"
+        for f in HARNESS_FILES)
+    return hashlib.sha256(listing.encode()).hexdigest()[:16]
+
+
+def num_predict_overrides(specs: list[dict]) -> dict[str, int]:
+    """Payloads whose generation cap is not NUM_PREDICT, with their cap.
+
+    A standard payload sets it in payload.options (kept by
+    apply_generation_limit's setdefault, #145); a cad_replay payload sets it
+    at the top level of its spec.
+    """
+    out = {}
+    for spec in specs:
+        if spec.get("type") == "cad_replay":
+            cap = spec.get("num_predict")
+        else:
+            cap = ((spec.get("payload") or {}).get("options") or {}).get("num_predict")
+        if cap is not None and cap != NUM_PREDICT:
+            out[spec.get("name", "?")] = cap
+    return out
+
+
+def collect_metadata(ollama_url: str, specs: list[dict] | None = None) -> dict:
     meta: dict = {
         "ollama_url": ollama_url,
         "ollama_version": "unknown",
         "hostname": socket.gethostname(),
         "git_commit": "unknown",
         "git_dirty": False,
+        # model-testing#207: what the Environment table needs to tell two
+        # sweeps apart when their commits look alike.
+        "num_predict": NUM_PREDICT,
+        "num_predict_overrides": num_predict_overrides(specs or []),
+        "harness_hash": "unknown",
     }
+    try:
+        meta["harness_hash"] = harness_hash()
+    except OSError:
+        pass
     try:
         req = urllib.request.Request(f"{ollama_url}/api/version")
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -2017,7 +2061,7 @@ def main():
     ts = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
     out_path = out_dir / f"sweep_{ts}.jsonl"
 
-    meta = {} if args.dry_run else collect_metadata(args.ollama)
+    meta = {} if args.dry_run else collect_metadata(args.ollama, specs)
     if meta:
         info(f"ollama={meta['ollama_version']}  host={meta['hostname']}  commit={meta['git_commit']}"
              + ("  [dirty]" if meta.get("git_dirty") else ""))
