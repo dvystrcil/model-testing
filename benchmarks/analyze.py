@@ -168,6 +168,29 @@ def environment_tokens(*paths: Path) -> set[str]:
 # Identifier-shaped words in a payload file. No ":" ever, so a tagged model
 # name (`qwen3.10:30b`, the guard's founding catch) is never in the set.
 _PAYLOAD_WORD = re.compile(r"[a-z0-9][a-z0-9._-]*[a-z0-9]")
+_WORD_PARTS = re.compile(r"([._-])")
+
+
+def identifier_spans(text: str) -> set[str]:
+    """Every identifier in `text`, and every run of its whole components.
+
+    Run 48389465049 failed analyze with `invented=argocd-image-updater,
+    longhorn-csi-snapshotter`. The payload names both only inside longer
+    identifiers (`argocd-image-updater-controller-9f69fcc6c-bj2c9`), so the
+    whole words alone missed them (model-testing#225). Runs of components cut
+    only at `-`, `_` and `.`, never inside a component, and never contain
+    ":", so a tagged model name can never come out of here.
+    """
+    out: set[str] = set()
+    for word in _PAYLOAD_WORD.findall((text or "").lower()):
+        parts = _WORD_PARTS.split(word)   # [comp, sep, comp, sep, comp]
+        comps = parts[0::2]
+        for i in range(len(comps)):
+            for j in range(i, len(comps)):
+                span = "".join(parts[2 * i:2 * j + 1])
+                if span:
+                    out.add(span)
+    return out
 
 
 def payload_tokens(names) -> set[str]:
@@ -185,7 +208,7 @@ def payload_tokens(names) -> set[str]:
 
     def walk(v):
         if isinstance(v, str):
-            out.update(_PAYLOAD_WORD.findall(v.lower()))
+            out.update(identifier_spans(v))
         elif isinstance(v, dict):
             for x in v.values():
                 walk(x)
@@ -196,6 +219,39 @@ def payload_tokens(names) -> set[str]:
         if n in specs:
             out.add(n.lower())
             walk(specs[n])
+    return out
+
+
+# Where result rows keep what the model answered: the whole response
+# (`response_text`, `response_snippet`) and each scored call of a replay lane
+# (`<lane>.per_call[]`, with its `content` and what was parsed from it).
+ANSWER_FIELDS = ("content", "response_text", "response_snippet", "per_call")
+
+
+def answer_tokens(rows) -> set[str]:
+    """Identifiers the models wrote in the answers these rows record.
+
+    Run 48384090579 failed analyze with `invented=abc1234`: a placeholder SHA
+    the model wrote in its release notes, which the summary quoted as an
+    example of that model's `invented_refs` (model-testing#225). Quoting an
+    answer is describing the data. Like `payload_tokens` this yields no ":"
+    ever, so an answer that names `qwen3.10:30b` cannot excuse the summary
+    for claiming results from it.
+    """
+    out: set[str] = set()
+
+    def walk(v, inside: bool):
+        if isinstance(v, str):
+            if inside:
+                out.update(identifier_spans(v))
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, inside or k in ANSWER_FIELDS)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x, inside)
+    for r in rows or ():
+        walk(r, False)
     return out
 
 
@@ -1177,7 +1233,8 @@ def main():
     bogus, ambiguous, abbrev = classify_named_models(
         analysis, declared, computed=models_seen,
         environment=environment_tokens(*paths)
-        | payload_tokens({r.get("payload") for r in results + agentic if r.get("payload")}))
+        | payload_tokens({r.get("payload") for r in results + agentic if r.get("payload")})
+        | answer_tokens(results + agentic))
     print(confabulation_marker(bogus, ambiguous, abbrev), file=sys.stderr)
     for b in bogus:
         print(f"::error::generated analysis names '{b}', which appears "
