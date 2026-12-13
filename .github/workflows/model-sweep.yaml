@@ -248,6 +248,8 @@ jobs:
           # github.event.inputs carries booleans as strings; '' when absent
           # (resweep-on-upgrade.yaml does not name it), which means false.
           SAVE_RESPONSES: ${{ github.event.inputs.save_responses }}
+          # Free text: passed through env, never interpolated into the shell.
+          TEMPERATURE: ${{ github.event.inputs.temperature }}
         run: |
           ARGS=(--ollama "$OLLAMA_URL"
                 --payload "${{ matrix.payload }}"
@@ -256,8 +258,8 @@ jobs:
             ARGS+=(--model "${{ github.event.inputs.model }}")
           [ -n "${{ github.event.inputs.system_prompt }}" ] && \
             ARGS+=(--system-prompt "${{ github.event.inputs.system_prompt }}")
-          [ -n "${{ github.event.inputs.temperature }}" ] && \
-            ARGS+=(--temperature "${{ github.event.inputs.temperature }}")
+          [ -n "$TEMPERATURE" ] && \
+            ARGS+=(--temperature "$TEMPERATURE")
           if [ "$SAVE_RESPONSES" = "true" ]; then
             ARGS+=(--save-responses)
           fi
