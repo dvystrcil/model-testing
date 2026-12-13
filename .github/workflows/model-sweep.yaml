@@ -142,6 +142,8 @@ jobs:
           OLLAMA_VERSION: ${{ steps.ollama.outputs.version }}
           # A string here ("true"/"false"); '' when a dispatch omits it.
           SAVE_RESPONSES: ${{ github.event.inputs.save_responses }}
+          # Free text; '' means "keep each payload's own temperature".
+          TEMPERATURE: ${{ github.event.inputs.temperature }}
         run: |
           PAYLOAD_HASH=$(sha256sum benchmarks/payloads/${{ matrix.payload }}.json | cut -c1-16)
           MODELS_HASH=$(sha256sum models.yaml | cut -c1-16)
@@ -168,6 +170,11 @@ jobs:
           # cached under stays valid for the default.
           SAVE_SUFFIX=""
           if [ "$SAVE_RESPONSES" = "true" ]; then SAVE_SUFFIX="-saveresp"; fi
+          # A temperature override changes what EVERY payload produces, so a
+          # 0.0 sweep must not restore a 1.0 sweep's results (#231). Appended
+          # only when set: blank (per-payload spec) keeps today's key.
+          TEMP_SUFFIX=""
+          if [ -n "$TEMPERATURE" ]; then TEMP_SUFFIX="-temp${TEMPERATURE}"; fi
           # v2 salt: every pre-existing entry is discarded. Entries
           # written before 2026-08-16 claim to represent a
           # models.yaml they hold no results for — qwen3.8:27b was
@@ -176,7 +183,7 @@ jobs:
           # models.yaml anyway. Those entries would keep serving a
           # 2-model answer to a 3-model question forever, and
           # fixing the pull would not dislodge them.
-          KEY="sweep-v2-${{ matrix.payload }}-p${PAYLOAD_HASH}-m${MODELS_HASH}-r${RUNS}-m${MODEL}-s${SYSPROMPT_HASH}-o${OLLAMA_VERSION}-h${HARNESS_HASH}${SAVE_SUFFIX}"
+          KEY="sweep-v2-${{ matrix.payload }}-p${PAYLOAD_HASH}-m${MODELS_HASH}-r${RUNS}-m${MODEL}-s${SYSPROMPT_HASH}-o${OLLAMA_VERSION}-h${HARNESS_HASH}${SAVE_SUFFIX}${TEMP_SUFFIX}"
           echo "key=$KEY" >> "$GITHUB_OUTPUT"
           echo "Cache key: $KEY"
 
