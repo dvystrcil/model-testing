@@ -138,7 +138,9 @@ def _prefix_hits(low: str, known_norm: dict[str, str]) -> list[str]:
 # The fields of a sweep's metadata row that name the run itself, not a model.
 # Only the FIELD names live here; the values come from each run's own data, so
 # a new runner host or ollama release needs no code change (model-testing#177).
-ENVIRONMENT_FIELDS = ("hostname", "git_commit", "ollama_version")
+# harness_hash joined with model-testing#207: the table prints it, so a summary
+# may quote it.
+ENVIRONMENT_FIELDS = ("hostname", "git_commit", "ollama_version", "harness_hash")
 
 
 def environment_tokens(*paths: Path) -> set[str]:
@@ -806,7 +808,15 @@ def load_results(*paths: Path) -> tuple[dict | None, list[dict], list[dict]]:
     off every row they are given. load_timed_out returns them.
     """
     rows = _read_rows(*paths)
-    meta = next((r for r in rows if r.get("type") == "metadata"), None)
+    metas = [r for r in rows if r.get("type") == "metadata"]
+    meta = metas[0] if metas else None
+    if meta is not None and any("num_predict_overrides" in m for m in metas):
+        # A matrix sweep writes one metadata row per payload job, each naming
+        # only its own payload's cap override (#207): the report needs all.
+        overrides = {}
+        for m in metas:
+            overrides.update(m.get("num_predict_overrides") or {})
+        meta = {**meta, "num_predict_overrides": overrides}
     agentic = [r for r in rows if r.get("type") == "agentic"]
     standard = [r for r in rows if r.get("type") not in ("metadata", "agentic")
                 and not is_timed_out(r)]
@@ -893,7 +903,28 @@ def build_env_block(meta: dict | None, path: Path) -> str:
         f"| Ollama version | `{meta.get('ollama_version', '—')}` |\n"
         f"| Host | `{meta.get('hostname', '—')}` |\n"
         f"| Git commit | `{meta.get('git_commit', '—')}`{dirty} |\n"
+        f"| Generation cap | {_cap_cell(meta)} |\n"
+        f"| Harness hash | {_code_or_dash(meta.get('harness_hash'))} |\n"
     )
+
+
+def _code_or_dash(v) -> str:
+    return f"`{v}`" if v else "—"
+
+
+def _cap_cell(meta: dict) -> str:
+    """Default num_predict plus each payload that overrides it (#207).
+
+    Metadata written before #207 has neither field: it renders as "—".
+    """
+    cap = meta.get("num_predict")
+    if cap is None:
+        return "—"
+    over = meta.get("num_predict_overrides") or {}
+    if not over:
+        return f"{cap}"
+    listed = ", ".join(f"`{k}`: {v}" for k, v in sorted(over.items()))
+    return f"{cap} default; overrides: {listed}"
 
 
 def build_summary_table(results: list[dict]) -> str:
