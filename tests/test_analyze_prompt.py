@@ -72,6 +72,27 @@ class PayloadDescriptionsTest(unittest.TestCase):
         self.assertNotIn("any-of scoring", line[all_of[0]])
 
 
+class HitsScoringTest(unittest.TestCase):
+    """model-testing#209: with runs>1 the row-level hits list is an
+    intersection, so the summariser must be told, or an empty list on a
+    facts 100% any-of cell reads as "hit nothing"."""
+
+    def scoring(self):
+        p = mod.build_prompt("", rows(["factual_recall"]), None)
+        return p.split("## Scoring", 1)[1].split("## Results table", 1)[0]
+
+    def test_intersection_hits_is_explained_as_every_run(self):
+        line = next(l for l in self.scoring().splitlines() if "`intersection_hits`" in l)
+        self.assertIn("every run", line)
+
+    def test_per_run_hits_is_pointed_to(self):
+        self.assertIn("`per_run[].hits`", self.scoring())
+
+    def test_old_rows_quality_hits_is_named_as_the_same_field(self):
+        line = next(l for l in self.scoring().splitlines() if "`intersection_hits`" in l)
+        self.assertIn("`quality_hits`", line)
+
+
 class RoleFramingTest(unittest.TestCase):
     def test_a_fiction_only_run_is_not_framed_as_a_coding_assistant(self):
         p = mod.build_prompt("", rows(FICTION), None)

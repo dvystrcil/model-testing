@@ -1006,7 +1006,7 @@ def run_log_triage_one(spec: dict, ollama_url: str, model: str, runs: int,
         # Share of labelled calls whose filed/not-filed decision matches the
         # adjudicated label: the closest thing to a facts score this has.
         "facts_score": round(adj["filed_agree"] / adj["calls"], 4) if adj["calls"] else 0.0,
-        "quality_hits": [],
+        "intersection_hits": [],
         "quality_misses": [],
         "forbidden_violations": [],
         "schema_violations": violations,
@@ -1238,7 +1238,7 @@ def run_release_notes_one(spec: dict, ollama_url: str, model: str, runs: int,
         # Share of answers with no problem at all: the closest thing to a
         # facts score this has.
         "facts_score": round(clean / len(calls), 4),
-        "quality_hits": [],
+        "intersection_hits": [],
         "quality_misses": [],
         "forbidden_violations": [],
         "schema_violations": [f"{p}: {k}/{len(calls)} calls" for p, k in sorted(counts.items())],
@@ -1422,7 +1422,7 @@ def run_claim_grounding_one(spec: dict, ollama_url: str, model: str, runs: int,
         # Correct decisions on the labelled tiers (synthetic + real); gray is
         # reported, not scored, since its labels are defensible, not certain.
         "facts_score": round(sum(x["hit"] for x in labelled) / decided, 4) if decided else 0.0,
-        "quality_hits": [],
+        "intersection_hits": [],
         "quality_misses": [],
         "forbidden_violations": [],
         "schema_violations": violations,
@@ -1793,6 +1793,7 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
         {
             "schema_violations": list(r.get("schema_violations", [])),
             "forbidden_violations": list(r["violations"]),
+            "hits": list(r["hits"]),
             "done_reason": r.get("dr", ""),
             "eval_count": r["ec"],
             "eval_duration": r["ed"],
@@ -1844,7 +1845,11 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
         "prompt_tps": round(prompt_tps, 1),
         "gen_tps": round(gen_tps, 1),
         "facts_score": round(avg_facts, 4),
-        "quality_hits": all_hits,
+        # Facts matched in EVERY run (model-testing#209): with facts_mode
+        # "any" this can be empty on a 100% cell, since each run may match a
+        # different fact. What each run hit is in per_run[].hits. Rows
+        # written before #209 use the old name (analyze.py's Scoring notes it).
+        "intersection_hits": all_hits,
         "quality_misses": all_misses,
         "forbidden_violations": all_violations,
         "schema_violations": all_schema_violations,

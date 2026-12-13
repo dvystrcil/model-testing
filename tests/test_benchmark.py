@@ -556,10 +556,43 @@ def test_a_forbidden_term_alone_makes_a_run_unclean(monkeypatch):
 def test_per_run_entries_carry_every_field_and_total_duration_has_an_sd(monkeypatch):
     row = _run_cell(monkeypatch, [_fake_run(td=2 * 10**9), _fake_run(td=4 * 10**9)])
     assert set(row["per_run"][0]) == {"schema_violations", "forbidden_violations",
-                                      "done_reason", "eval_count",
+                                      "hits", "done_reason", "eval_count",
                                       "eval_duration", "total_duration"}
     assert row["total_duration_sd"] == round(rb.stddev([2 * 10**9, 4 * 10**9]))
     assert row["total_duration_sd"] > 0
+
+
+def test_any_mode_runs_that_hit_different_facts_keep_their_hits(monkeypatch):
+    """model-testing#209: sweep 47610026136 showed facts_score 1.0 with
+    quality_hits [] -- each run matched a different fact in any-of mode, and
+    the row only kept the intersection. Per-run hits keep what each run did."""
+    facts = ["alpha", "beta"]
+    fakes = [{**_fake_run(), **rb.grade(text, facts, [], facts_mode="any")}
+             for text in ("alpha here", "beta here")]
+    it = iter(fakes)
+    monkeypatch.setattr(rb, "run_once", lambda *a, **k: next(it))
+    spec = {"name": "p", "payload": {"messages": []},
+            "quality_facts": facts, "facts_mode": "any"}
+    row = rb.run_one(spec, "http://x", "m", 2, 0, False)
+    assert row["facts_score"] == 1.0
+    assert row["per_run"][0]["hits"] == ["alpha"]
+    assert row["per_run"][1]["hits"] == ["beta"]
+    # The aggregate is the intersection, and its name now says so.
+    assert row["intersection_hits"] == []
+    assert "quality_hits" not in row
+
+
+def test_a_fact_hit_in_every_run_is_in_intersection_hits(monkeypatch):
+    facts = ["alpha", "beta"]
+    fakes = [{**_fake_run(), **rb.grade(text, facts, [], facts_mode="any")}
+             for text in ("alpha and beta", "alpha only")]
+    it = iter(fakes)
+    monkeypatch.setattr(rb, "run_once", lambda *a, **k: next(it))
+    spec = {"name": "p", "payload": {"messages": []},
+            "quality_facts": facts, "facts_mode": "any"}
+    row = rb.run_one(spec, "http://x", "m", 2, 0, False)
+    assert row["intersection_hits"] == ["alpha"]
+    assert row["per_run"][0]["hits"] == ["alpha", "beta"]
 
 
 # ---------------------------------------------------------------------------

@@ -404,7 +404,7 @@ def run_payload(spec: dict, chat, model: str, runs: int, dry_run: bool,
         # The static share only: whether FreeCAD accepts the script is
         # cad_replay_score.py's job (it needs the image, not the runner).
         "facts_score": round(outcomes.count("ok_static") / len(raw), 4),
-        "quality_hits": [],
+        "intersection_hits": [],
         "quality_misses": [],
         "forbidden_violations": [],
         "schema_violations": [f"{o}: {outcomes.count(o)}/{len(raw)} runs" for o in bad],

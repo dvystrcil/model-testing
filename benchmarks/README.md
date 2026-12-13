@@ -52,6 +52,15 @@ The intent is that the dmf-eval workflow ([dvystrcil/homelab#98](https://github.
 will both write new entries to this structure AND read prior entries to avoid
 redundant evaluation.
 
+## Reading a result row's facts fields
+
+- `intersection_hits` (named `quality_hits` before
+  [#209](https://github.com/dvystrcil/model-testing/issues/209)) lists only
+  the facts matched in **every** run of the cell. With `runs > 1` and
+  `facts_mode: any`, it can be empty on a 100% cell, because each run may
+  match a different fact. The facts each run matched are in `per_run[].hits`.
+- `quality_misses` is the union: a fact missed in any run.
+
 ## Adding a new report
 
 ### Workflow A — explore then promote (ad-hoc, default)
