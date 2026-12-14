@@ -27,6 +27,10 @@
     "reason": "generate failed: HTTP Error 500: Internal Server Error; removed from ollama (rejected, and this pre-flight pulled it)",
     "verdict": "REJECT"
   },
+  "hf.co/ego-ai/Gemma-4-31B-Persona-Voice-GGUF:Q8_0": {
+    "reason": "done_reason=length",
+    "verdict": "OK"
+  },
   "hf.co/empero-ai/Qwen3.8-35B-A3B-Distill-GGUF:Q8_0": {
     "reason": "done_reason=length",
     "verdict": "OK"
@@ -41,6 +45,10 @@
   },
   "hf.co/openbmb/MiniCPM-V-4.7-35B-A3B-gguf:Q8_0": {
     "reason": "done_reason=stop",
+    "verdict": "OK"
+  },
+  "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:BF16": {
+    "reason": "done_reason=length",
     "verdict": "OK"
   },
   "hf.co/ornith-ai/Ornith-1.5-9B-GGUF:BF16": {

@@ -244,3 +244,14 @@ models:
 
   # 25.2B params, Q8_0, 27.3 GB. capabilities: tools,completion,vision
   - name: hf.co/unsloth/gemma-4-26B-A4B-it-GGUF:Q8_0
+
+  # --- Added by weekly candidate discovery (2026-12-14) ------------------
+  # Each of these was pulled, generated, and unloaded cleanly on
+  # max-01 before this PR was opened. Pre-flight proves it RUNS;
+  # the sweep is what decides whether it is any good.
+
+  # 15B params, BF16, 30.0 GB. capabilities: tools,thinking,completion
+  - name: hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:BF16
+
+  # 30.7B params, Q8_0, 32.6 GB. capabilities: tools,completion
+  - name: hf.co/ego-ai/Gemma-4-31B-Persona-Voice-GGUF:Q8_0
