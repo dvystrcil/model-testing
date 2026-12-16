@@ -56,6 +56,10 @@ OWUI in-chat rendering tools (Inline Visualizer, OpenUI) × local models. Harnes
 Picks for OWUI's `TASK_MODEL` env (handles follow-up suggestions, title
 generation, and similar small background classification calls).
 
+- [2026-12-16 — nemotron-decision-claim-grounding](task-model/2026-12-16-nemotron-decision-claim-grounding/README.md)
+  Local probe, not a sweep: Nemotron 3.5 Decision 8B (Q4_K_M, llama.cpp `/v1/systemone`, RTX 2070) on the claim_grounding_judge
+  cases as yes/no questions → recall 5/5, **specificity 5/5**, real 4/4, gray 8/9, about 0.25 s per short case. Flipping the question
+  to "unsupported?" made the gemma4 hard case (`s02`, p 0.78 → 0.53) a false flag. Claims split by hand; Ollama can't serve it.
 - [2026-12-09 — claim-grounding-judge](task-model/2026-12-09-claim-grounding-judge/README.md)
   TinyWebUI's claim-grounding judge, runs=3, TinyWebUI's prompt over the open-webui eval: `qwen4:35b-a3b` recall 15/15,
   **specificity 15/15**, real 12/12, gray 24/27; `gemma4:26b-a4b-it-qat` the same but **specificity 12/15** (one true claim

@@ -207,3 +207,19 @@ Use: for an agentic part-script lane on these models, keep the task to parameter
 - Not measured: whether a Qwen judge shares blind spots with the Qwen models it checks (qwen3-coder-next, qwen3.6). None of these cases came from those models.
 
 Use: qwen4 as the judge, because it has fewer false flags at equal recall. Re-run this payload when the judge, its prompt or the judged models change. For the timeouts, look at model residency on max-01 before blaming the judge model.
+
+## 9. A decision model matched the best judge on the claim-grounding cases, but it needs a different server and the claims split out
+
+*2026-12-16.* [Report](benchmarks/reports/task-model/2026-12-16-nemotron-decision-claim-grounding/README.md). Local probe on the owner's laptop, not a sweep.
+
+| model | recall | specificity | real harbor=Java | gray | per call |
+|---|---|---|---|---|---|
+| Nemotron 3.5 Decision 8B Q4_K_M, "supported?" | 5/5 | 5/5 | 4/4 | 8/9 | 0.25 s short, 1.8 s real (RTX 2070) |
+| Nemotron 3.5 Decision 8B Q4_K_M, "unsupported?" | 5/5 | 4/5 | 4/4 | 8/9 | same |
+
+- **It can't enter `model-sweep.yaml`.** It writes no text. It returns option probabilities from llama.cpp's `/v1/systemone`, SGLang or vLLM, not Ollama. Every sweep payload scores reply text from Ollama.
+- **Its least-sure answer was the hard case.** `s02`, the grounded claim gemma4 false-flags in every rep, got p = 0.78. Everything else was ≥ 0.99 or ≤ 0.01. Flipping the question to "unsupported?" put `s02` at 0.53 and made it a false flag. Pin the phrasing and test it like a prompt.
+- It shares the recommendation blind spot (`g06`, and the "Recommended: 4Gi" line in harbor_java_v3) with qwen4 and gemma4.
+- Not measured: splitting a real answer into claims (done by hand here), evidence near 60,000 chars (an 8 GB card can't hold the 20k-token batch its bidirectional attention needs), ROCm on max-01.
+
+Use: worth a closer look as a fast first pass that escalates low-confidence claims to the chat judge. Not yet a replacement. The llama.cpp CUDA 13.5 build crashes on Turing with driver 595; use the 12.8 build.
