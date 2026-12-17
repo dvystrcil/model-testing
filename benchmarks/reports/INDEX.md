@@ -56,6 +56,10 @@ OWUI in-chat rendering tools (Inline Visualizer, OpenUI) × local models. Harnes
 Picks for OWUI's `TASK_MODEL` env (handles follow-up suggestions, title
 generation, and similar small background classification calls).
 
+- [2026-12-17 — claim-grounding-whole-evidence](task-model/2026-12-17-claim-grounding-whole-evidence/README.md)
+  Local, not a sweep (homelab#3049 AC1 follow-up): the 942 trimmed decide calls re-run with the whole evidence on max-01's
+  llama-server (ubatch 49,152). On the 18 large-evidence answers the qwen4 judge caught 42/87 (22 false alarms); line → decide
+  37 (30), qwen4 split → decide 35 (33). Whole evidence cut false alarms but also catches. Keep the judge.
 - [2026-12-16 — claim-splitting-decision-vs-judge](task-model/2026-12-16-claim-splitting-decision-vs-judge/README.md)
   Local, not a sweep (homelab#3049 AC1): split-then-decide (Nemotron Decision 8B) vs the qwen4 judge on 27 real Cluster/Tech
   Radar answers, 620 labelled claims, 100 ungrounded. Judge caught 49 (25 false alarms); line split → decide 59 (41); qwen4

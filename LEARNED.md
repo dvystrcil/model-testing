@@ -242,3 +242,20 @@ Use: worth a closer look as a fast first pass that escalates low-confidence clai
 - Judge and line → decide catch different claims: 33 both, 16 judge only, 26 decide only, 25 neither.
 
 Use: AC1 can't say whether the decision model beats the judge on real-sized evidence. That test needs a llama-server with a large `--ubatch-size` on max-01 (AC2). Keep the qwen4 judge until then. Any split-then-decide design must count the claims its splitter drops.
+
+## 11. With the whole evidence, split-then-decide still loses to the qwen4 judge
+
+*2026-12-17.* [Report](benchmarks/reports/task-model/2026-12-17-claim-grounding-whole-evidence/README.md). https://github.com/dvystrcil/homelab/issues/3049 AC1 follow-up. Local, not a sweep. The 942 decide calls that section 10 trimmed, re-run whole on max-01's llama-server (ubatch 49,152). Same answers, labels, prompt and model.
+
+| method (18 large-evidence answers, 87 bad claims) | caught | false alarms |
+|---|---|---|
+| qwen4:35b-a3b judge | 42 | 22 |
+| line split → Nemotron Decision, whole | 37 | 30 |
+| line split → Nemotron Decision, trimmed (section 10) | 49 | 37 |
+| qwen4 split → Nemotron Decision, whole | 35 | 33 |
+
+- **Whole evidence lowered false alarms and catches together.** Trimming had made the model flag near-miss claims because the context that nearly supports them was cut out. With it back, a wrong "ex-tax" price beside the real one, or "All N apps Synced" over a page that shows none OutOfSync, passes as "directly supported".
+- **Laptop CUDA and max-01 ROCm agree:** 258 identical calls, 0 flag changes.
+- **Cost:** a median 313 s of decide calls per large answer, against 23 s for the judge. Calls above 30k tokens ran 134–528 s each.
+
+Use: keep the qwen4 judge. A decision model would need a different prompt or model to catch near-miss claims. The two checkers together catch 67 of 100, so a second checker is the lever, not a replacement.
