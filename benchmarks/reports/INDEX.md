@@ -56,6 +56,11 @@ OWUI in-chat rendering tools (Inline Visualizer, OpenUI) × local models. Harnes
 Picks for OWUI's `TASK_MODEL` env (handles follow-up suggestions, title
 generation, and similar small background classification calls).
 
+- [2026-12-16 — claim-splitting-decision-vs-judge](task-model/2026-12-16-claim-splitting-decision-vs-judge/README.md)
+  Local, not a sweep (homelab#3049 AC1): split-then-decide (Nemotron Decision 8B) vs the qwen4 judge on 27 real Cluster/Tech
+  Radar answers, 620 labelled claims, 100 ungrounded. Judge caught 49 (25 false alarms); line split → decide 59 (41); qwen4
+  split → decide 49 (49), its splitter dropping 26 bad claims. With whole evidence (9 answers) line → decide caught 10/13 vs the
+  judge's 7/13. 18 of 27 answers' evidence did not fit the laptop's 6,144-token ubatch: the large-evidence test needs max-01.
 - [2026-12-16 — nemotron-decision-claim-grounding](task-model/2026-12-16-nemotron-decision-claim-grounding/README.md)
   Local probe, not a sweep: Nemotron 3.5 Decision 8B (Q4_K_M, llama.cpp `/v1/systemone`, RTX 2070) on the claim_grounding_judge
   cases as yes/no questions → recall 5/5, **specificity 5/5**, real 4/4, gray 8/9, about 0.25 s per short case. Flipping the question

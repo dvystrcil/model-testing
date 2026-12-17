@@ -223,3 +223,22 @@ Use: qwen4 as the judge, because it has fewer false flags at equal recall. Re-ru
 - Not measured: splitting a real answer into claims (done by hand here), evidence near 60,000 chars (an 8 GB card can't hold the 20k-token batch its bidirectional attention needs), ROCm on max-01.
 
 Use: worth a closer look as a fast first pass that escalates low-confidence claims to the chat judge. Not yet a replacement. The llama.cpp CUDA 13.5 build crashes on Turing with driver 595; use the 12.8 build.
+
+## 10. Split-then-decide on real answers: the splitter loses claims, and the laptop can't show the decision model real evidence
+
+*2026-12-16.* [Report](benchmarks/reports/task-model/2026-12-16-claim-splitting-decision-vs-judge/README.md). https://github.com/dvystrcil/homelab/issues/3049 AC1. Local, not a sweep. 27 real Cluster and Tech Radar answers, 620 reference claims (100 ungrounded), owner-ruled labels.
+
+| method | bad caught (of 100) | false alarms | whole evidence only: caught (of 13) / false alarms |
+|---|---|---|---|
+| qwen4:35b-a3b judge | 49 | 25 | 7 / 3 |
+| line split → Nemotron Decision | 59 | 41 | 10 / 4 |
+| qwen4 split → Nemotron Decision | 49 | 49 | 9 / 6 |
+| sentence split → Nemotron Decision | 63 | 86 | 10 / 11 |
+
+- **The current judge misses about half the bad claims in real answers,** though it caught every fixture. Section 8's 15/15 does not carry over to long answers.
+- **A script split cuts text, it does not find claims.** Sentence pieces lose their subject ("TRIAL.", "DigMach doesn't stock it."), and the model calls them unsupported. Lines do better only because markdown lines are whole bullets or rows.
+- **The chat-model split dropped 26 of the 100 bad claims and changed 10 claims while rewriting them.** The decision model passed all 10 changed claims. A splitter error is silent.
+- **Evidence size decided the false alarms.** The 8 GB card holds a 6,144-token ubatch (about 17k chars). Real evidence ran to 125k chars and was trimmed in 18 of 27 answers. With whole evidence, false alarms on grounded claims were 4–6%; trimmed, 10–11%.
+- Judge and line → decide catch different claims: 33 both, 16 judge only, 26 decide only, 25 neither.
+
+Use: AC1 can't say whether the decision model beats the judge on real-sized evidence. That test needs a llama-server with a large `--ubatch-size` on max-01 (AC2). Keep the qwen4 judge until then. Any split-then-decide design must count the claims its splitter drops.
