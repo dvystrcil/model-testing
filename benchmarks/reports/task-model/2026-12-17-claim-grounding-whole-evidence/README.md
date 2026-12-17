@@ -77,6 +77,16 @@ AC1's README gave 11% / 10% here, from 117 and 325 pieces. It assigned some piec
 
 The whole evidence made line → decide lose 13 catches and gain 1. The judge caught 4 of the 13 lost ones.
 
+**Judge and decision model together** ([`union.py`](union.py)): a bad claim counts as caught if either one flags it, and the false alarms add up. No new model calls were needed.
+
+| | large: caught / false alarms (87 bad) | all 27 answers (100 bad) |
+|---|---|---|
+| qwen4 judge alone | 42 / 22 | 49 / 25 |
+| judge + line → decide, whole | 56 / 52 | 67 / 59 |
+| judge + qwen4 split → decide, whole | 56 / 55 | 66 / 64 |
+
+Adding line → decide to the judge catches 18 more bad claims and raises 34 more false alarms: about 2 false alarms per extra catch. It also adds a median 313 s of decide calls per large answer.
+
 ## What it shows
 
 - **Trimming made the decision model flag claims it could not see support for.** That raised false alarms and, by chance, caught some bad claims that sit close to real evidence. AC1 counted those as catches. With the whole evidence, most of them pass.
