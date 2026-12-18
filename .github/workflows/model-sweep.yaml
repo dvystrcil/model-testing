@@ -836,7 +836,7 @@ jobs:
       - name: App token for undelivered-sweep issue
         id: deliver-token
         if: always() && steps.notify.outputs.outcome != 'delivered'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ env.CICD_APP_CLIENT_ID }}
           private-key: ${{ env.CICD_APP_PRIVATE_KEY }}
