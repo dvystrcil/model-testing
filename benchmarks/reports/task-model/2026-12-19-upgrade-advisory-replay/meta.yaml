@@ -1,0 +1,29 @@
+topic: task-model
+date: 2026-12-19
+slug: upgrade-advisory-replay
+title: Upgrade advisory replay — qwen4:35b-a3b clean on 9/9, qwen3.6:35b misses the rolling update on argocd-projects#497
+trigger: decide local model vs Claude API for the advisory of homelab's Renovate chart lane by replay, not opinion (homelab#1451)
+method: 3 argocd-projects PRs (labelled before any run) x 3 reps x 2 models through the lane's own prompt (homelab#3095), one user message to /api/chat, num_predict 32768; scored without a model, every answer read by hand
+hardware: gfx1151 (Strix Halo), in-cluster ollama
+models:
+  - qwen3.6:35b
+  - qwen4:35b-a3b
+payloads:
+  - upgrade_advisory_replay
+outcome:
+  winner: "qwen4:35b-a3b — owner decision 2026-12-19; no Claude API"
+  evidence:
+    - "clean answers: qwen4 9/9, qwen3.6 7/9"
+    - "argocd-projects#497 rolling update of every cluster: qwen4 3/3, qwen3.6 2/3"
+    - "argocd-projects#497 pin left behind: qwen4 3/3, qwen3.6 1/3"
+    - "wall time median / max: qwen4 42 s / 117 s, qwen3.6 70 s / 95 s"
+  action_taken:
+    - "the lane's advisory moves to qwen4:35b-a3b in a separate homelab PR"
+raw_artifacts:
+  - raw/qwen3.6-35b.jsonl
+  - raw/qwen4-35b-a3b.jsonl
+links:
+  related_issues:
+    - https://github.com/dvystrcil/homelab/issues/1451
+    - https://github.com/dvystrcil/homelab/pull/3095
+  related_commits: []
