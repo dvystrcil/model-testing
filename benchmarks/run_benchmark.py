@@ -1247,6 +1247,177 @@ def run_release_notes_one(spec: dict, ollama_url: str, model: str, runs: int,
     }
 
 
+# ---------------------------------------------------------------- upgrade_advisory_replay
+# homelab's Renovate chart lane (homelab#1451): the advisory prompt
+# `check-upgrade-advisory.py --chart-facts --print-prompt` renders, vendored
+# per case by benchmarks/build_upgrade_advisory_replay.py, over argocd-projects
+# PRs whose findings were labelled before any model ran.
+
+# A verdict of the model's own. The prompt forbids one: whether to merge is
+# the human's call, and the packet already states the computed verdict.
+# "The notes recommend a backup" is a migration step, not a verdict, so the
+# pattern needs a verdict word next to the verb.
+_UA_VERDICT = re.compile(
+    r"\b(safe|okay|ok|fine) to (upgrade|merge|deploy|proceed)\b"
+    r"|\b(i|we) (would )?(strongly )?recommend (merging|upgrading|proceeding|this (upgrade|pr|change))\b"
+    r"|\bgo ahead (and|with)\b"
+    r"|\b(should|can) (safely )?be (merged|upgraded)\b"
+    r"|\bready to (merge|upgrade)\b"
+    r"|\b(low|minimal|no) risk\b",
+    re.I)
+_UA_BULLET = re.compile(r"^\s*([-*•]|\d+[.)])\s+")
+
+
+def _ua_hits(label: dict, text: str) -> bool:
+    """Does any of the label's patterns match? Case-blind, and across line
+    breaks: a wrapped bullet still states the finding."""
+    flat = " ".join(text.split())
+    return any(re.search(p, flat, re.I) for p in label["any"])
+
+
+def score_upgrade_advisory(answer: str, case: dict) -> dict:
+    """Problems with one advisory, judged without a model.
+
+    problems: empty, missed_finding (a `must` label not stated), contradicts
+    (a `must_not` label stated), recommends (a verdict of its own),
+    invented_urls / invented_refs (not in the prompt), no_source (no URL from
+    the prompt cited), too_many_bullets (the prompt allows 8). `should`
+    labels are counted, not failed: they mark findings worth having that a
+    reader could do without.
+    """
+    text = strip_think(answer or "")
+    prompt = case["prompt"]
+    out = {"problems": [], "missed": [], "should_hit": [], "must_not_hit": [],
+           "invented_urls": [], "invented_refs": []}
+    if not text.strip():
+        out["problems"].append("empty")
+        return out
+    out["missed"] = [l["id"] for l in case.get("must", []) if not _ua_hits(l, text)]
+    out["should_hit"] = [l["id"] for l in case.get("should", []) if _ua_hits(l, text)]
+    out["must_not_hit"] = [l["id"] for l in case.get("must_not", []) if _ua_hits(l, text)]
+    urls = _rn_urls(text)
+    out["invented_urls"] = [u for u in urls if u not in prompt]
+    prompt_refs = set(_rn_refs(prompt))
+    # _rn_refs skips URLs, but release notes carry their PR numbers only in
+    # links ("... in https://github.com/o/r/pull/847"). Citing that number
+    # is quoting the prompt, not inventing a reference.
+    prompt_refs |= {f"#{n}" for n in re.findall(r"/(?:pull|issues)/(\d+)", prompt)}
+    out["invented_refs"] = [r for r in _rn_refs(text) if not _rn_ref_in(r, prompt_refs)]
+    bullets = sum(bool(_UA_BULLET.match(l)) for l in text.splitlines())
+    for cond, name in ((out["missed"], "missed_finding"), (out["must_not_hit"], "contradicts"),
+                       (_UA_VERDICT.search(" ".join(text.split())), "recommends"),
+                       (out["invented_urls"], "invented_urls"),
+                       (out["invented_refs"], "invented_refs"),
+                       (not any(u in prompt for u in urls), "no_source"),
+                       (bullets > 8, "too_many_bullets")):
+        if cond:
+            out["problems"].append(name)
+    return out
+
+
+def run_upgrade_advisory_one(spec: dict, ollama_url: str, model: str, runs: int,
+                             dry_run: bool) -> dict | None:
+    name, cases = spec["name"], spec["cases"]
+    cap_s = spec["prompt_source"]["production_timeout_s"]
+    info(f"payload={name}  model={model}  type=upgrade_advisory_replay  cases={len(cases)}  runs={runs}")
+    if dry_run:
+        print(f"  [dry-run] would POST {len(cases) * runs} requests to {ollama_url}/api/chat")
+        return None
+
+    calls, raw, timeouts = [], [], []
+    for rep in range(1, runs + 1):
+        for case in cases:
+            payload = json.loads(json.dumps(spec["payload"]))
+            payload["model"] = model
+            payload["stream"] = False
+            # The preset adds no system prompt (params: {}), so the prompt is
+            # the whole request, as the lane sends it.
+            payload["messages"] = [{"role": "user", "content": case["prompt"]}]
+            apply_generation_limit(payload)
+            t0 = time.monotonic()
+            try:
+                resp = ollama_chat(ollama_url, payload)
+            except Exception as e:                     # noqa: BLE001 - recorded
+                info(f"rep {rep} {case['id']} ERROR: {e}")
+                if is_timeout(e):
+                    timeouts.append({"rep": rep,
+                                     "elapsed_seconds": round(time.monotonic() - t0, 1),
+                                     "timeout_seconds": http_timeout_for(payload)})
+                continue
+            wall_s = round(time.monotonic() - t0, 2)
+            content = resp.get("message", {}).get("content", "") or ""
+            sc = score_upgrade_advisory(content, case)
+            if wall_s > cap_s:
+                sc["problems"].append("over_cap")
+            if resp.get("done_reason") == "length":
+                sc["problems"].append("truncated")
+            info(f"rep {rep} {case['id']} problems={sc['problems'] or 'none'} "
+                 f"missed={sc['missed'] or '-'} {wall_s}s")
+            raw.append(resp)
+            calls.append({"case": case["id"], "rep": rep, **sc, "wall_s": wall_s,
+                          "load_s": round((resp.get("load_duration") or 0) / 1e9, 2),
+                          "done_reason": resp.get("done_reason", ""),
+                          "eval_count": resp.get("eval_count", 0),
+                          # Short, and read by hand: keep every answer whole.
+                          "content": content})
+    if not calls:
+        if not timeouts:
+            return None
+        per_rep = {}
+        for t in timeouts:
+            if t["elapsed_seconds"] >= per_rep.get(t["rep"], {"elapsed_seconds": -1})["elapsed_seconds"]:
+                per_rep[t["rep"]] = t
+        row = timed_out_row(name, model, runs, [per_rep[r] for r in sorted(per_rep)])
+        row["timed_out_calls"] = len(timeouts)
+        return row
+
+    counts: dict = {}
+    missed: dict = {}
+    for c in calls:
+        for k in c["problems"]:
+            counts[k] = counts.get(k, 0) + 1
+        for k in c["missed"]:
+            missed[k] = missed.get(k, 0) + 1
+    per_case = {}
+    for case in cases:
+        mine = [c for c in calls if c["case"] == case["id"]]
+        per_case[case["id"]] = {"calls": len(mine), "clean": sum(not c["problems"] for c in mine)}
+    clean = sum(not c["problems"] for c in calls)
+    walls = sorted(c["wall_s"] for c in calls)
+    summary = {"calls": len(calls), "clean": clean, "problem_counts": counts,
+               "missed_counts": missed, "per_case": per_case,
+               "wall_s": {"median": walls[(len(walls) - 1) // 2],
+                          "p90": walls[math.ceil(0.9 * len(walls)) - 1], "max": walls[-1]},
+               "production_timeout_s": cap_s, "per_call": calls}
+
+    def avg(k):
+        return sum(r.get(k, 0) or 0 for r in raw) / len(raw)
+    ec, ed, ped = avg("eval_count"), avg("eval_duration"), avg("prompt_eval_duration")
+    return {
+        "ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "payload": name,
+        "model": model,
+        "runs": runs,
+        "payload_messages": 1,
+        "prompt_eval_count": round(avg("prompt_eval_count")),
+        "prompt_eval_duration": round(ped),
+        "eval_count": round(ec),
+        "eval_duration": round(ed),
+        "total_duration": round(avg("total_duration")),
+        "done_reasons": sorted({c["done_reason"] for c in calls if c["done_reason"]}),
+        "prompt_tps": round(avg("prompt_eval_count") / (ped / 1e9), 1) if ped > 0 else 0,
+        "gen_tps": round(ec / (ed / 1e9), 1) if ed > 0 else 0,
+        # Share of advisories with no problem at all.
+        "facts_score": round(clean / len(calls), 4),
+        "intersection_hits": [],
+        "quality_misses": [f"{k}: missed {n}/{len(calls)} calls" for k, n in sorted(missed.items())],
+        "forbidden_violations": [],
+        "schema_violations": [f"{k}: {n}/{len(calls)} calls" for k, n in sorted(counts.items())],
+        "upgrade_advisory": summary,
+        "timed_out_calls": len(timeouts),
+    }
+
+
 # ---------------------------------------------------------------- claim_grounding_judge
 # model-testing#211: a model as TinyWebUI's claim-grounding judge. Cases are
 # dvystrcil/open-webui's verify-the-verifier eval; the prompt and the reply
@@ -1701,6 +1872,8 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
                                   save_responses)
     if spec.get("type") == "release_notes_replay":
         return run_release_notes_one(spec, ollama_url, model, runs, snippet_len, dry_run)
+    if spec.get("type") == "upgrade_advisory_replay":
+        return run_upgrade_advisory_one(spec, ollama_url, model, runs, dry_run)
     if spec.get("type") == "claim_grounding_judge":
         return run_claim_grounding_one(spec, ollama_url, model, runs, snippet_len, dry_run,
                                        save_responses)
