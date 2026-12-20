@@ -244,3 +244,17 @@ models:
 
   # 25.2B params, Q8_0, 27.3 GB. capabilities: tools,completion,vision
   - name: hf.co/unsloth/gemma-4-26B-A4B-it-GGUF:Q8_0
+
+  # --- Added by weekly candidate discovery (2026-12-20) ------------------
+  # Each of these was pulled, generated, and unloaded cleanly on
+  # max-01 before this PR was opened. Pre-flight proves it RUNS;
+  # the sweep is what decides whether it is any good.
+
+  # 27.9B params, Q8_0, 34.6 GB. capabilities: tools,completion,vision
+  - name: hf.co/unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0
+
+  # 30.7B params, Q8_0, 32.6 GB. capabilities: tools,completion
+  - name: hf.co/ego-ai/Gemma-4-31B-Persona-Voice-GGUF:Q8_0
+
+  # 8.95B params, F16, 18.8 GB. capabilities: tools,thinking,completion,vision
+  - name: hf.co/mradermacher/dust-research-v1-9b-GGUF:F16

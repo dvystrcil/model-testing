@@ -27,6 +27,10 @@
     "reason": "generate failed: HTTP Error 500: Internal Server Error; removed from ollama (rejected, and this pre-flight pulled it)",
     "verdict": "REJECT"
   },
+  "hf.co/ego-ai/Gemma-4-31B-Persona-Voice-GGUF:Q8_0": {
+    "reason": "done_reason=length",
+    "verdict": "OK"
+  },
   "hf.co/empero-ai/Qwen3.8-35B-A3B-Distill-GGUF:Q8_0": {
     "reason": "done_reason=length",
     "verdict": "OK"
@@ -38,6 +42,10 @@
   "hf.co/jialinyyzz/humanizer:BF16": {
     "reason": "done_reason=length; removed from ollama (rejected, and this pre-flight pulled it)",
     "verdict": "REJECT"
+  },
+  "hf.co/mradermacher/dust-research-v1-9b-GGUF:F16": {
+    "reason": "done_reason=stop",
+    "verdict": "OK"
   },
   "hf.co/openbmb/MiniCPM-V-4.7-35B-A3B-gguf:Q8_0": {
     "reason": "done_reason=stop",
@@ -62,6 +70,10 @@
   "hf.co/unsloth/Inkling-2-Mini-GGUF:Q4_K_M": {
     "reason": "pull failed: HTTP Error 500: Internal Server Error",
     "verdict": "REJECT"
+  },
+  "hf.co/unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0": {
+    "reason": "done_reason=length",
+    "verdict": "OK"
   },
   "hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:BF16": {
     "reason": "done_reason=stop",
