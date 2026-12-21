@@ -219,5 +219,9 @@ def updated_ledger(ledger: dict, results: list[tuple[dict, str]]) -> dict:
         out[result["model"]] = {
             "verdict": verdict,
             "reason": "; ".join(result.get("notes") or []) or verdict,
+            # Was it on disk before pre-flight pulled it? The sweep's cleanup
+            # (bin/sweep-cleanup.py) removes what pre-flight pulled. Unknown
+            # (None: the listing failed) is written as True, which keeps it.
+            "preexisting": result.get("preexisting") is not False,
         }
     return out

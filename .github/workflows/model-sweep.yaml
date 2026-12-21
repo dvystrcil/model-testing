@@ -59,8 +59,25 @@ jobs:
     runs-on: model-testing-runner
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      models_before: ${{ steps.models-before.outputs.models }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # What is on disk before any sweep job pulls. The analyze job's last
+      # step removes what this sweep added (bin/sweep-cleanup.py). Empty when
+      # ollama cannot be listed, which the cleanup reads as "remove nothing".
+      # Never fails the sweep: the sweep itself does not depend on it.
+      - name: Snapshot the models on disk
+        id: models-before
+        env:
+          OLLAMA_URL: http://ollama.ollama.svc.cluster.local
+        run: |
+          if TAGS=$(curl -fsS --max-time 15 "${OLLAMA_URL}/api/tags"); then
+            MODELS=$(printf '%s' "$TAGS" | jq -c '[.models[].name]') || MODELS=""
+          else
+            MODELS=""
+          fi
+          echo "models=$MODELS" >> "$GITHUB_OUTPUT"
+          echo "on disk before the sweep: ${MODELS:-unknown}"
       - id: set-matrix
         run: |
           INPUT="${{ github.event.inputs.payload || 'all' }}"
@@ -862,3 +879,23 @@ jobs:
             --report report.md --report-claude report-claude.md) || { echo "::error::the analysis reached no tracking issue AND the fallback issue could not be opened"; exit 1; }
           echo "Delivered as $URL"
           echo "Delivered instead as ${URL}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Last, and after a failed analysis too: the disk fills either way. A
+      # sweep plus a week's candidate pre-flights left ~230 GB on max-01's
+      # root disk on 2026-12-21 (shared with Longhorn). Removes only what
+      # this sweep or a candidate pre-flight pulled; see the script.
+      # Not on a re-analysis: it ran no sweep.
+      - name: Remove the models this sweep pulled
+        if: always() && github.event.inputs.reanalyze_run_id == ''
+        env:
+          OLLAMA_URL: http://ollama.ollama.svc.cluster.local
+          MODELS_BEFORE: ${{ needs.setup.outputs.models_before }}
+          SWEEP_MODEL_OVERRIDE: ${{ github.event.inputs.model }}
+        run: |
+          if [ -n "$SWEEP_MODEL_OVERRIDE" ]; then
+            TESTED="$SWEEP_MODEL_OVERRIDE"
+          else
+            TESTED=$(python3 -c "import yaml;print(','.join(m['name'] for m in yaml.safe_load(open('models.yaml'))['models']))")
+          fi
+          python3 bin/sweep-cleanup.py --before "$MODELS_BEFORE" \
+            --tested "$TESTED" --ollama "$OLLAMA_URL" | tee -a "$GITHUB_STEP_SUMMARY"

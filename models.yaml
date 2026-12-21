@@ -10,6 +10,7 @@ models:
 
   # INCUMBENT / BASELINE. Currently drives meal-time. The number to beat.
   - name: qwen3.6:35b
+    keep: true   # production model: sweep-cleanup never removes it
 
   # Smaller sibling, already in the lineup.
   - name: qwen3.6:27B
@@ -42,6 +43,7 @@ models:
   # 21s) with thinner answers. Included so "clean but slow" is measured rather
   # than asserted.
   - name: qwen3-coder-next:latest # ~51 GB
+    keep: true   # production model: sweep-cleanup never removes it
 
   # --- Added after pre-flight, 2026-08-30 -------------------------------
   # All three pulled and smoke-tested on max-01 BEFORE enabling: each
@@ -236,6 +238,7 @@ models:
   - name: hf.co/ConceptCountry/qwen-concept-27b:Q8_0
 
   - name: qwen4:35b-a3b
+    keep: true   # production model: sweep-cleanup never removes it
 
   # --- Added by weekly candidate discovery (2026-11-22) ------------------
   # Each of these was pulled, generated, and unloaded cleanly on
