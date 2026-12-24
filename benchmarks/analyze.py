@@ -227,7 +227,10 @@ def payload_tokens(names) -> set[str]:
 # Where result rows keep what the model answered: the whole response
 # (`response_text`, `response_snippet`) and each scored call of a replay lane
 # (`<lane>.per_call[]`, with its `content` and what was parsed from it).
-ANSWER_FIELDS = ("content", "response_text", "response_snippet", "per_call")
+# `schema_violations` counts too: a surgical-edit violation quotes the lines
+# the model changed (`beautifolsoup4`, run 49741186611).
+ANSWER_FIELDS = ("content", "response_text", "response_snippet", "per_call",
+                 "schema_violations")
 
 
 def answer_tokens(rows) -> set[str]:
@@ -255,6 +258,17 @@ def answer_tokens(rows) -> set[str]:
     for r in rows or ():
         walk(r, False)
     return out
+
+
+def _fold(name: str) -> str:
+    """One spelling for `-` and `_`, lower case.
+
+    Runs 44602633444 and 50943582684 failed analyze with
+    `invented=multi-constraint`: prose for part of `stress_multi_constraint`.
+    Payload names use `_`, English uses `-`, and a summary mixes them. Only
+    these two: `.` and ":" carry versions and tags in a model name.
+    """
+    return name.lower().replace("_", "-")
 
 
 def classify_named_models(analysis: str, known: list[str],
@@ -293,8 +307,9 @@ def classify_named_models(analysis: str, known: list[str],
     `environment` holds the run's own identifiers (`environment_tokens`, and
     `payload_tokens` for the payloads it measured). A name equal to one of
     them is the report describing itself, not a model, and is skipped. Only
-    an EXACT match is excused, and never one that is part of a known model's
-    name, so a model-shaped name is still graded as above.
+    an EXACT match is excused (`-` and `_` read as the same separator, see
+    `_fold`), and never one that is part of a known model's name, so a
+    model-shaped name is still graded as above.
     """
     known_norm = {k.lower(): k for k in list(known) + list(ANALYSIS_MODELS)}
     # Declared but produced nothing is fatal too, for a different reason: a
@@ -302,14 +317,13 @@ def classify_named_models(analysis: str, known: list[str],
     # misleads, so being in models.yaml is not a licence to claim results.
     ran = None if computed is None else {c.lower() for c in computed}
     invented, ambiguous, abbrev = [], [], {}
-    env = {e.lower() for e in (environment or ())}
+    env = {_fold(e) for e in (environment or ())}
     for m in models_in_text(analysis):
         low = m.lower()
         # Excused only when it is no part of a known model's name: payload
         # prose names models (`coder-next`, `qwen3.6`), and those must still
         # be graded below, or the vocabulary hides the catches it sits beside.
-        if low in env and low not in known_norm and not any(
-                low in k for k in known_norm):
+        if _fold(m) in env and not any(_fold(m) in _fold(k) for k in known_norm):
             continue
         if low in known_norm:
             if ran is not None and low not in ran and low not in {

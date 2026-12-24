@@ -116,6 +116,18 @@ class AnswerTextIsNotInventionTest(unittest.TestCase):
             CLEAN)
 
 
+class ViolationTextIsNotInventionTest(unittest.TestCase):
+    """A surgical-edit violation quotes the lines the model changed. Run
+    49741186611's paired summary quoted the typo `beautifolsoup4` from one."""
+
+    def test_a_typo_quoted_from_a_violation_passes(self):
+        row = _row("synth_edit", schema_violations=[
+            "changes beyond the requested edit: -requests beautifulsoup4 | "
+            "+requests beautifolsoup4"])
+        self.assertEqual(
+            confab_marker([row], "One run wrote `beautifolsoup4`."), CLEAN)
+
+
 class IssueAC1EquivalentTest(unittest.TestCase):
     """The issue's AC1 Verify line calls `classify_named_models(rows, payload,
     answers)`; the real signature is `(analysis, known, computed,
@@ -178,6 +190,74 @@ class RealInventionStillFailsTest(unittest.TestCase):
         """Only answer fields count; a row's other strings do not."""
         toks = mod.answer_tokens([_row("synth", notes="gizmo-9000")])
         self.assertNotIn("gizmo-9000", toks)
+
+
+class SeparatorSpellingTest(unittest.TestCase):
+    """Runs 44602633444 and 50943582684 failed analyze with
+    `invented=multi-constraint`. The payload is `stress_multi_constraint`;
+    the summary wrote part of its name the English way, with a hyphen.
+    `-` and `_` are the same separator when a run identifier is quoted."""
+
+    PAYLOAD = "stress_multi_constraint"
+
+    def marker(self, analysis, rows=None):
+        return confab_marker(rows or [_row(self.PAYLOAD)], analysis,
+                             mod._payload_specs())
+
+    def test_the_50943582684_report_shape_passes(self):
+        self.assertEqual(self.marker(
+            "`stress_constraint_extreme` (89%) outperforms `hard` (56%) and "
+            "`multi-constraint` (53%)."), CLEAN)
+
+    def test_any_separator_spelling_of_any_payload_name_passes(self):
+        """The class, not the word: every payload, whole and in part."""
+        names = list(mod._payload_specs())
+        self.assertGreater(len(names), 30)
+        for n in names:
+            vocab = mod.payload_tokens([n])
+            for form in {n.replace("_", "-"),
+                         "-".join(n.split("_")[1:]) or n,
+                         "-".join(n.split("_")[:2])}:
+                with self.subTest(form=form):
+                    self.assertEqual(mod.classify_named_models(
+                        f"`{form}` scored 53%", [MODEL], environment=vocab),
+                        ([], [], {}))
+
+    def test_an_underscore_spelling_of_a_hyphenated_component_passes(self):
+        self.assertEqual(mod.classify_named_models(
+            "`widget_sync2` failed", [MODEL],
+            environment={"widget-sync2"}), ([], [], {}))
+
+    def test_the_50735105210_nickname_is_still_invented(self):
+        """A real catch: `nemotron-lightning` is not the name of the model
+        that ran, whatever the sweep's vocabulary holds."""
+        known = [MODEL, "nemotron-3.5-lightning:30b-a3b-q4_K_M"]
+        vocab = mod.payload_tokens(mod._payload_specs())
+        invented, _, _ = mod.classify_named_models(
+            "`nemotron-lightning` at 78.5 gen_tps invents DOIs", known,
+            environment=vocab)
+        self.assertEqual(invented, ["nemotron-lightning"])
+
+    def test_a_respelled_part_of_a_real_model_name_is_still_graded(self):
+        """Folding must reach the model-name rule too: `coder_next` in a
+        payload cannot excuse the nickname `coder-next`."""
+        for word in ("coder-next", "coder_next"):
+            with self.subTest(word=word):
+                invented, _, _ = mod.classify_named_models(
+                    "`coder-next` won", ["qwen3-coder-next:latest"],
+                    environment={word})
+                self.assertEqual(invented, ["coder-next"])
+
+    def test_no_real_model_name_is_excused_by_the_whole_vocabulary(self):
+        """Folding widens the vocabulary; it must not reach model names."""
+        vocab = mod.payload_tokens(mod._payload_specs())
+        for name in ("claude-sonnet-4", "gpt-4o-mini", "gemini-pro",
+                     "glm-4-flash", "jamba-1.5-large", "phi-4-mini",
+                     "qwen3.10:30b", "Qwen3-Coder-30B-A3A-Instruct-GGUF:Q8_0"):
+            with self.subTest(name=name):
+                invented, _, _ = mod.classify_named_models(
+                    f"`{name}` scored 98.5%", [MODEL], environment=vocab)
+                self.assertEqual(invented, [name])
 
 
 if __name__ == "__main__":
