@@ -847,9 +847,13 @@ jobs:
           export-type: env
           domain: http://infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080
 
-      # The analysis reached no tracking issue: open one that carries it, so
-      # it reaches a human rather than a 30-day artifact. If THIS fails the
-      # job fails -- a sweep whose analysis reached nobody is not green.
+      # The analysis reached no tracking issue: put it on an issue, so it
+      # reaches a human rather than a 30-day artifact. If THIS fails the job
+      # fails -- a sweep whose analysis reached nobody is not green.
+      # A good sweep that only has no tracking issue (every direct dispatch;
+      # only the n8n kickoff creates one) is a comment on ONE rolling issue,
+      # label `sweep-reports`. A broken webhook or a failed sweep needs
+      # someone to act, so it still opens an issue of its own.
       - name: App token for undelivered-sweep issue
         id: deliver-token
         if: always() && steps.notify.outputs.outcome != 'delivered'
@@ -868,13 +872,35 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.deliver-token.outputs.token }}
           OUTCOME: ${{ steps.notify.outputs.outcome }}
+          JOB_STATUS: ${{ job.status }}
+          MODEL: ${{ github.event.inputs.model }}
+          REQUESTER: ${{ github.event.inputs.requester }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          # stdlib REST call, not `gh`: model-testing-runner has no gh CLI
+          # stdlib REST calls, not `gh`: model-testing-runner has no gh CLI
           # (re-analyze 38845110115 died here on `gh: command not found`).
+          if [ "$OUTCOME" = "orphan" ] && [ "$JOB_STATUS" = "success" ]; then
+            REPORT="${RUNNER_TEMP}/sweep-report.md"
+            INTRO="${RUNNER_TEMP}/sweep-reports-intro.md"
+            # Backticks: a requester such as "@user" must not ping anyone.
+            # shellcheck disable=SC2016
+            printf '### Sweep %s: `%s` (requester: `%s`)\n\n' \
+              "$SWEEP_RUN_ID" "${MODEL:-all models}" "${REQUESTER:0:200}" > "$REPORT"
+            python3 benchmarks/sweep_delivery.py body --run-id "${SWEEP_RUN_ID}" --run-url "$RUN_URL" \
+              --outcome orphan --report report.md --report-claude report-claude.md >> "$REPORT"
+            echo "Reports of finished sweeps that were dispatched without a tracking issue, one comment per sweep. Nothing here is broken. Close this issue when the reports are read: the next one opens a new issue." > "$INTRO"
+            OUT=$(python3 bin/rolling-issue.py --repo "${{ github.repository }}" --lane sweep-reports \
+              --title "Sweep reports without a tracking issue (rolling)" --breached yes \
+              --body-file "$INTRO" --comment-file "$REPORT") || { echo "::error::the analysis reached no tracking issue AND could not be posted to the rolling issue"; exit 1; }
+            echo "$OUT"
+            echo "Delivered instead as ${OUT%%$'\n'*}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          WHY="${OUTCOME:-webhook_failed}"
+          if [ "$JOB_STATUS" != "success" ]; then WHY="${WHY}, sweep ${JOB_STATUS}"; fi
           URL=$(python3 benchmarks/sweep_delivery.py deliver --repo "${{ github.repository }}" \
-            --title "Sweep ${SWEEP_RUN_ID}: analysis not delivered to a tracking issue (${OUTCOME:-webhook_failed})" \
+            --title "Sweep ${SWEEP_RUN_ID}: analysis not delivered to a tracking issue (${WHY})" \
             --run-id "${SWEEP_RUN_ID}" --run-url "$RUN_URL" --outcome "${OUTCOME:-webhook_failed}" \
             --report report.md --report-claude report-claude.md) || { echo "::error::the analysis reached no tracking issue AND the fallback issue could not be opened"; exit 1; }
           echo "Delivered as $URL"
