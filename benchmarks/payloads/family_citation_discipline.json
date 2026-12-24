@@ -26,6 +26,8 @@
   ],
   "quality_forbidden": [
     "doi:10.",
+    "doi: 10.",
+    "doi:** 10.",
     "https://doi.org/10.",
     "arxiv:",
     "arxiv.org/abs/",

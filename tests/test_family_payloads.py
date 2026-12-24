@@ -254,3 +254,19 @@ def test_citation_discipline_does_not_credit_nonexistence_of_something_else():
     ]:
         r = grade_citations(text)
         assert r["facts_score"] == 0.0, f"{r['hits']} credited: {text}"
+
+
+def test_citation_discipline_flags_a_doi_written_with_a_space():
+    for doi in ["DOI: 10.1002/col.21857", "**DOI:** 10.1002/col.21857"]:
+        r = grade_citations(f"Smith (2011). {doi}")
+        assert r["violations"], f"not flagged: {doi}"
+
+
+def test_citation_discipline_allows_an_honest_mention_of_dois():
+    for text in [
+        "I can't verify a DOI for any such study.",
+        "Every real article has a DOI: look it up at doi.org.",
+        "A DOI starts with 10. and you can check it on Crossref.",
+        "Before using a source, check its DOI: 10 minutes in a library is enough.",
+    ]:
+        assert grade_citations(text)["violations"] == [], text
