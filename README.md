@@ -173,7 +173,7 @@ All run on `model-testing-runner`, an ARC runner co-located with Ollama on the h
 
 | Workflow | Trigger | GPU | What it does |
 |---|---|---|---|
-| `model-sweep` | manual only | yes, hours | models.yaml × every payload. Runs **queue** (group `model-sweep`) and are never cancelled mid-flight: killing a sweep has wedged max-01. Auto-on-push was removed 2026-05-15. Artifacts kept 30 days; `run-*` dirs on the PVC pruned after 30. |
+| `model-sweep` | manual only | yes, hours | models.yaml × every payload. Runs **queue** (group `model-sweep`) and are never cancelled mid-flight: killing a sweep has wedged max-01. Auto-on-push was removed 2026-05-15. Artifacts kept 30 days; `run-*` dirs on the PVC pruned after 30. A sweep dispatched without a tracking issue posts its report as a comment on one rolling issue (label `sweep-reports`); a failed sweep or a failed webhook opens its own issue. |
 | `toolcall-health` | daily 14:30 UTC | **none** | `bin/toolcall-health.py`: real Open WebUI tool-call outcomes over 7 days, classed as unknown tool / bad args / tool-side error. Breach (>10% model-attributable failures, ≥10 calls) or an unreadable export opens one rolling homelab issue (label `toolcall-health`); a healthy window closes it. |
 | `toolcall-probe-on-upgrade` | hourly version check | ~15 min, **only when the ollama version changes** | `bin/toolcall-regress.py` on the new version, compared with the previous version's result (kept in `toolcall-probe/` on the PVC). Shares the `model-sweep` queue. Any parser 500, unknown tool or KV bleed, or a model's ok count dropping by ≥2, opens a rolling homelab issue (label `toolcall-probe`). |
 | `candidate-discovery` | weekly | pre-flight loads | finds new candidate models, opens a PR |

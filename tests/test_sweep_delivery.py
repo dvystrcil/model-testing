@@ -204,5 +204,67 @@ class TestWiring(unittest.TestCase):
         self.assertRegex(fb["run"], r"set -e|\|\| *\{[^}]*exit 1|exit 1")
 
 
+class TestRouting(unittest.TestCase):
+    """Runs the shipped step script with a stub python3 that records its calls.
+
+    A finished sweep that merely has no tracking issue (any direct dispatch) is
+    a comment on ONE rolling issue. 14 open issues said the same thing by
+    2026-12-23. A broken webhook or a failed sweep still opens its own issue."""
+
+    def run_step(self, outcome, job_status, stub_fails=""):
+        _, s = idx("Deliver an undelivered sweep as an issue")
+        d = Path(tempfile.mkdtemp())
+        stub = d / "bin" / "python3"
+        stub.parent.mkdir()
+        stub.write_text('#!/bin/bash\necho "$*" >> "$CALLS"\n'
+                        'if [ -n "$STUB_FAILS" ] && [[ "$*" == *"$STUB_FAILS"* ]]; then exit 1; fi\n'
+                        'echo "https://github.com/o/r/issues/9"\n')
+        stub.chmod(0o755)
+        script = s["run"].replace("${{ github.repository }}", "o/r")
+        self.assertNotIn("${{", script)
+        env = {"PATH": f"{stub.parent}:/usr/bin:/bin", "CALLS": str(d / "calls"), "STUB_FAILS": stub_fails,
+               "GITHUB_STEP_SUMMARY": str(d / "summary"), "RUNNER_TEMP": str(d), "SWEEP_RUN_ID": "1",
+               "RUN_URL": "https://run", "GH_TOKEN": "t", "OUTCOME": outcome, "JOB_STATUS": job_status,
+               "MODEL": "m:1", "REQUESTER": "operator"}
+        r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, cwd=d)
+        calls = (d / "calls").read_text() if (d / "calls").exists() else ""
+        comment = d / "sweep-report.md"
+        return r, calls, comment.read_text() if comment.exists() else ""
+
+    def test_an_orphan_of_a_good_sweep_goes_to_the_rolling_issue(self):
+        r, calls, comment = self.run_step("orphan", "success")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("bin/rolling-issue.py", calls)
+        self.assertIn("--lane sweep-reports", calls)
+        self.assertIn("--comment-file", calls)
+        self.assertNotIn("sweep_delivery.py deliver", calls)
+        self.assertIn("m:1", comment.splitlines()[0])
+
+    def test_a_webhook_failure_opens_its_own_issue(self):
+        for outcome in ("webhook_failed", ""):
+            r, calls, _ = self.run_step(outcome, "success")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("sweep_delivery.py deliver", calls)
+            self.assertIn("(webhook_failed)", calls)
+            self.assertNotIn("rolling-issue.py", calls)
+
+    def test_an_orphan_of_a_failed_sweep_opens_its_own_issue(self):
+        r, calls, _ = self.run_step("orphan", "failure")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sweep_delivery.py deliver", calls)
+        self.assertIn("(orphan, sweep failure)", calls)
+        self.assertNotIn("rolling-issue.py", calls)
+
+    def test_a_delivery_that_fails_turns_the_run_red(self):
+        for outcome, stub_fails in (("orphan", "rolling-issue.py"), ("orphan", "sweep_delivery.py body"),
+                                    ("webhook_failed", "sweep_delivery.py deliver")):
+            r, _, _ = self.run_step(outcome, "success", stub_fails)
+            self.assertNotEqual(r.returncode, 0, (outcome, stub_fails))
+
+    def test_the_step_gets_the_job_status(self):
+        _, s = idx("Deliver an undelivered sweep as an issue")
+        self.assertEqual(s["env"].get("JOB_STATUS"), "${{ job.status }}")
+
+
 if __name__ == "__main__":
     unittest.main()

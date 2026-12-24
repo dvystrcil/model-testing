@@ -9,6 +9,11 @@ notifies nobody in this homelab -- the issue IS the alert.
   GH_TOKEN=... bin/rolling-issue.py --repo dvystrcil/homelab --lane toolcall-health \\
       --title "Tool-call health: ..." --body-file body.md --breached yes|no
 
+With --comment-file the lane collects reports instead: the file is posted as a
+comment on the open issue, whose body stays as it is (--body-file is used only
+when the issue has to be created). Closing the issue by hand archives it; the
+next report opens a new one.
+
 The lane is a label (created if missing) next to `automated`. REST only:
 model-testing-runner has no gh CLI.
 """
@@ -41,10 +46,12 @@ def main():
     ap.add_argument("--title", required=True)
     ap.add_argument("--body-file", required=True)
     ap.add_argument("--breached", choices=["yes", "no"], required=True)
+    ap.add_argument("--comment-file", help="post this as a comment; never replace the body of an open issue")
     ap.add_argument("--run-url", default=os.environ.get("RUN_URL", ""))
     a = ap.parse_args()
     token = os.environ["GH_TOKEN"]
     body = open(a.body_file).read()
+    comment = open(a.comment_file).read() if a.comment_file else None
     if a.run_url:
         body += f"\n\n_Updated by [this run]({a.run_url})._"
 
@@ -62,11 +69,14 @@ def main():
         r = _call("POST", f"/repos/{a.repo}/issues", token,
                   {"title": a.title, "body": body, "labels": ["automated", a.lane]})
         n = r["number"]
-    elif action == "update":
+    elif action == "update" and comment is None:
         _call("PATCH", f"/repos/{a.repo}/issues/{n}", token, {"title": a.title, "body": body})
     elif action == "close":
         _call("POST", f"/repos/{a.repo}/issues/{n}/comments", token, {"body": "**Recovered.**\n\n" + body})
         _call("PATCH", f"/repos/{a.repo}/issues/{n}", token, {"state": "closed", "state_reason": "completed"})
+    if comment is not None and a.breached == "yes":
+        r = _call("POST", f"/repos/{a.repo}/issues/{n}/comments", token, {"body": comment})
+        print(r["html_url"])
     print(f"ROLLING-ISSUE lane={a.lane} action={action} issue={n or '-'}")
 
 

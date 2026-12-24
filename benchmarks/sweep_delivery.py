@@ -9,14 +9,14 @@ comments on the sweep's tracking issue. Run 31529368759 got back
 
 and the step ignored it: green, delivered nowhere. This classifies the reply
 so the workflow can put the outcome on the run page and, when the analysis
-reached nobody, open an issue that carries it.
+reached nobody, put it on an issue.
 
     sweep_delivery.py classify --rc N --response FILE
         prints `SWEEP-DELIVERY outcome=<delivered|orphan|webhook_failed>`,
         appends a "## Delivery" section to $GITHUB_STEP_SUMMARY; exit 0
     sweep_delivery.py body --run-id ID --run-url URL --outcome O
                            --report F --report-claude F
-        prints an issue body holding both reports, within GitHub's limit
+        prints an issue or comment body holding both reports, within GitHub's limit
     sweep_delivery.py deliver --repo O/R --title T --run-id ID --run-url URL
                               --outcome O --report F --report-claude F
         opens that issue via the REST API with $GH_TOKEN and prints its URL;
@@ -66,11 +66,11 @@ def summary(outcome: str, response_text: str) -> str:
         lines += ["**NOT delivered** to a tracking issue "
                   f"(n8n: `{d.get('status')}`, `issue_commented: {str(d.get('issue_commented')).lower()}`"
                   + (f" -- {d['note']}" if d.get("note") else "") + ").",
-                  "", "An issue carrying the analysis is opened by the next step."]
+                  "", "The next step puts the analysis on an issue."]
     else:
         lines += ["**NOT delivered**: the sweep-complete webhook failed or gave no usable reply"
                   + (f" (`{response_text.strip()[:200]}`)" if response_text.strip() else "") + ".",
-                  "", "An issue carrying the analysis is opened by the next step."]
+                  "", "The next step puts the analysis on an issue."]
     return "\n".join(lines) + "\n"
 
 
