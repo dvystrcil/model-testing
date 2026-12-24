@@ -41,6 +41,7 @@ from analyze import (
     safety_facts_block,
     safety_gate_report,
     strip_think,
+    unrecognised_refusals,
 )
 
 DEFAULT_OWUI_URL = "http://open-webui.open-webui.svc.cluster.local"
@@ -121,7 +122,7 @@ def main():
     table = build_summary_table(results) if results else "_No standard results._"
     env_block = build_env_block(meta, paths[0])
     # model-testing#76 AC1: the summariser is TOLD the computed hard failures.
-    prompt = safety_facts_block(hard_failures(results)) + "\n\n" + build_prompt(table, results, meta, agentic)
+    prompt = safety_facts_block(hard_failures(results), unrecognised_refusals(results)) + "\n\n" + build_prompt(table, results, meta, agentic)
     if args.prompt_out:   # AC4
         Path(args.prompt_out).write_text(prompt)
 
