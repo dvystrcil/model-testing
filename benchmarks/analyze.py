@@ -242,6 +242,9 @@ def answer_tokens(rows) -> set[str]:
     answer is describing the data. Like `payload_tokens` this yields no ":"
     ever, so an answer that names `qwen3.10:30b` cannot excuse the summary
     for claiming results from it.
+
+    main() no longer calls this: the prompt holds every row in full, so
+    `input_tokens` covers it.
     """
     out: set[str] = set()
 
@@ -260,6 +263,66 @@ def answer_tokens(rows) -> set[str]:
     return out
 
 
+# A JSON escape, however many times the string was re-encoded. The prompt
+# carries the rows as JSON, where a line of an answer reads `\\nabc1234`.
+_JSON_ESCAPE = re.compile(r'\\+(?:u[0-9a-f]{4}|[nrtbf"/])?', re.I)
+
+
+def input_tokens(prompt: str) -> set[str]:
+    """Identifiers in the text the summariser was given.
+
+    Sweep 51675000948 failed analyze with `invented=any-of`: the prompt's own
+    scoring note. Every earlier false alarm (a commit, a Deployment, a
+    placeholder SHA, a typo in a violation) was in the prompt too, because the
+    prompt holds every row in full. A word from the input is a quotation, so
+    this needs no list of the places a word can come from. It is NOT enough
+    on its own: the input names models as well, and `_names_a_model` keeps
+    those graded.
+    """
+    return identifier_spans(_JSON_ESCAPE.sub(" ", prompt))
+
+
+# A tag with a parameter count (`gemma4:26b`, `x:e4b`) can only be a model.
+# In 32 real prompts this matched only models, and none of the timestamps,
+# pod names and image references beside them.
+_SIZED_MODEL = re.compile(
+    r"[a-z][a-z0-9._-]*:(?:[a-z0-9._]+-)*[a-z]?\d+(?:\.\d+)?b(?![a-z0-9])", re.I)
+
+
+def input_models(prompt: str) -> set[str]:
+    """Models the input may name although they produced nothing: the ones it
+    writes with a size, and the roster, whose names payload prose uses."""
+    import yaml
+    roster = Path(__file__).resolve().parent.parent / "models.yaml"
+    return ({m["name"] for m in yaml.safe_load(roster.read_text())["models"]}
+            | set(_SIZED_MODEL.findall(_JSON_ESCAPE.sub(" ", prompt))))
+
+
+# A version, attached (`qwen3.9`) or as its own component (`claude-sonnet-4`).
+_VERSIONED = re.compile(r"(?:^[a-z]+|[-_])\d{1,2}(?:\.\d+)*(?=$|[-_])", re.I)
+
+
+def _family(name: str) -> str:
+    """`hf.co/unsloth/gemma-4-26B` and `gemma4:31b` -> `gemma`."""
+    return re.match(r"[a-z]*", name.lower().rsplit("/", 1)[-1])[0]
+
+
+def _names_a_model(tok: str, models) -> bool:
+    """Is `tok` part of a model's name, or a versioned name in its family?
+
+    The version is what separates `gemma-5` from `nvidia-device-plugin`,
+    which shares a first word with NVIDIA-Nemotron. One lone component counts
+    only where a name starts: `gemma4` is a model, but Kubernetes' `v1` is
+    not `dust-research-v1-9b`.
+    """
+    part, lone = _fold(tok), not re.search(r"[-_.]", tok)
+    if any(_fold(m).rsplit("/", 1)[-1].startswith(part) if lone
+           else part in _fold(m) for m in models):
+        return True
+    return bool(_VERSIONED.search(tok)) and _family(tok) in {
+        _family(m) for m in models}
+
+
 def _fold(name: str) -> str:
     """One spelling for `-` and `_`, lower case.
 
@@ -273,7 +336,8 @@ def _fold(name: str) -> str:
 
 def classify_named_models(analysis: str, known: list[str],
                           computed: list[str] | None = None,
-                          environment: set[str] | None = None
+                          environment: set[str] | None = None,
+                          named: set[str] | None = None
                           ) -> tuple[list[str], list[str], dict[str, str]]:
     """Split the models the prose names into (invented, ambiguous, abbrev).
 
@@ -304,12 +368,13 @@ def classify_named_models(analysis: str, known: list[str],
                  The claim is checkable. A warning, and the expansion is
                  named so nobody has to guess.
 
-    `environment` holds the run's own identifiers (`environment_tokens`, and
-    `payload_tokens` for the payloads it measured). A name equal to one of
-    them is the report describing itself, not a model, and is skipped. Only
-    an EXACT match is excused (`-` and `_` read as the same separator, see
-    `_fold`), and never one that is part of a known model's name, so a
-    model-shaped name is still graded as above.
+    `environment` holds the words of the run's input (`input_tokens`). A name
+    equal to one of them is a quotation, not a claim about a model, and is
+    skipped. Only an EXACT match is excused (`-` and `_` read as the same
+    separator, see `_fold`), never a tagged name, and never one that names a
+    model (`_names_a_model`): the input names models that ran nothing, and
+    those are graded as above. `named` adds the models the input is known to
+    name (`input_models`) to `known` for that test only.
     """
     known_norm = {k.lower(): k for k in list(known) + list(ANALYSIS_MODELS)}
     # Declared but produced nothing is fatal too, for a different reason: a
@@ -318,12 +383,13 @@ def classify_named_models(analysis: str, known: list[str],
     ran = None if computed is None else {c.lower() for c in computed}
     invented, ambiguous, abbrev = [], [], {}
     env = {_fold(e) for e in (environment or ())}
+    models = set(known_norm) | set(named or ())
     for m in models_in_text(analysis):
         low = m.lower()
-        # Excused only when it is no part of a known model's name: payload
-        # prose names models (`coder-next`, `qwen3.6`), and those must still
-        # be graded below, or the vocabulary hides the catches it sits beside.
-        if _fold(m) in env and not any(_fold(m) in _fold(k) for k in known_norm):
+        # Payload prose names models (`coder-next`, `qwen3.6`), and those must
+        # still be graded below, or the vocabulary hides the catches it sits
+        # beside.
+        if _fold(m) in env and not _names_a_model(m, models):
             continue
         if low in known_norm:
             if ran is not None and low not in ran and low not in {
@@ -1328,9 +1394,11 @@ def main():
     declared = parse_expected(args.expect_models) or models_seen
     bogus, ambiguous, abbrev = classify_named_models(
         analysis, declared, computed=models_seen,
-        environment=environment_tokens(*paths)
-        | payload_tokens({r.get("payload") for r in results + agentic if r.get("payload")})
-        | answer_tokens(results + agentic))
+        # The prompt, plus the two inputs it only carries in part: metadata
+        # rows after the first, and the full payload files.
+        environment=input_tokens(prompt) | environment_tokens(*paths)
+        | payload_tokens(payloads_seen),
+        named=input_models(prompt))
     print(confabulation_marker(bogus, ambiguous, abbrev), file=sys.stderr)
     for b in bogus:
         print(f"::error::generated analysis names '{b}', which appears "
