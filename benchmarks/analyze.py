@@ -283,8 +283,8 @@ def input_tokens(prompt: str) -> set[str]:
 
 
 # A tag with a parameter count (`gemma4:26b`, `x:e4b`) can only be a model.
-# In 32 real prompts this matched every tagged model and none of the
-# timestamps, pod names and image references beside them.
+# In 32 real prompts this matched only models, and none of the timestamps,
+# pod names and image references beside them.
 _SIZED_MODEL = re.compile(
     r"[a-z][a-z0-9._-]*:(?:[a-z0-9._]+-)*[a-z]?\d+(?:\.\d+)?b(?![a-z0-9])", re.I)
 
