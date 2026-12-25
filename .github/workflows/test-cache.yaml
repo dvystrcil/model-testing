@@ -20,6 +20,9 @@ env:
   OLLAMA_VERSION_BASE: 0.30.2-test
   OLLAMA_VERSION_BUMP: 0.31.0-test
 
+permissions:
+  contents: read
+
 jobs:
   populate:
     runs-on: model-testing-runner
