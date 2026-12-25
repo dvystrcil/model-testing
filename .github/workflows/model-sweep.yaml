@@ -54,6 +54,9 @@ concurrency:
 env:
   RESULTS_BASE: /mnt/benchmark-results
 
+permissions:
+  contents: read
+
 jobs:
   setup:
     runs-on: model-testing-runner
