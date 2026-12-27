@@ -239,8 +239,8 @@ class TimedOutPayloadTest(unittest.TestCase):
         self.assertIn(f"wholly_absent={self.MODEL}", cells)
 
     def test_timed_out_rows_stay_out_of_the_results_table(self):
-        """load_results feeds the table, the safety gate and analyze_claude;
-        a row with no facts_score would crash all three."""
+        """load_results feeds the table, and the safety gate;
+        a row with no facts_score would crash both."""
         import json, tempfile
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "s.jsonl"

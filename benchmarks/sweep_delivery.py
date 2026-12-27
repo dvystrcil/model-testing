@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Did the sweep's analysis reach a person? model-testing#77.
 
-The analyze job POSTs the reports to n8n's model-sweep-complete webhook, which
+The analyze job POSTs the report to n8n's model-sweep-complete webhook, which
 comments on the sweep's tracking issue. Run 31529368759 got back
 
     {"status":"completed_orphan", ..., "issue_commented":false,
@@ -15,10 +15,10 @@ reached nobody, put it on an issue.
         prints `SWEEP-DELIVERY outcome=<delivered|orphan|webhook_failed>`,
         appends a "## Delivery" section to $GITHUB_STEP_SUMMARY; exit 0
     sweep_delivery.py body --run-id ID --run-url URL --outcome O
-                           --report F --report-claude F
-        prints an issue or comment body holding both reports, within GitHub's limit
+                           --report F
+        prints an issue or comment body holding the report, within GitHub's limit
     sweep_delivery.py deliver --repo O/R --title T --run-id ID --run-url URL
-                              --outcome O --report F --report-claude F
+                              --outcome O --report F
         opens that issue via the REST API with $GH_TOKEN and prints its URL;
         exit 1 if it could not. stdlib only: model-testing-runner has no `gh`
         (re-analyze 38845110115 died on `gh: command not found`).
@@ -81,19 +81,15 @@ def _read(path: Path, what: str) -> str:
         return f"_(no report: {what} was not produced)_\n"
 
 
-def issue_body(run_id: str, run_url: str, outcome: str, report: Path, report_claude: Path) -> str:
+def issue_body(run_id: str, run_url: str, outcome: str, report: Path) -> str:
     head = (f"The analysis of sweep [{run_id}]({run_url}) did not reach a tracking issue "
             f"(`{outcome}`), so it is delivered here instead (model-testing#77).\n\n")
-    parts = [("Local analysis (report.md)", _read(report, "report.md")),
-             ("Claude analysis (report-claude.md)", _read(report_claude, "report-claude.md"))]
-    budget = (GITHUB_BODY_LIMIT - _ROOM - len(head)) // len(parts)
-    out = [head]
-    for title, text in parts:
-        if len(text) > budget:
-            text = text[:budget] + (f"\n\n_(truncated at {budget} characters; the full report is in "
-                                    f"the run's `report-{run_id}` artifact)_\n")
-        out.append(f"## {title}\n\n{text}\n")
-    return "".join(out)[:GITHUB_BODY_LIMIT]
+    text = _read(report, "report.md")
+    budget = GITHUB_BODY_LIMIT - _ROOM - len(head)
+    if len(text) > budget:
+        text = text[:budget] + (f"\n\n_(truncated at {budget} characters; the full report is in "
+                                f"the run's `report-{run_id}` artifact)_\n")
+    return f"{head}## Analysis (report.md)\n\n{text}\n"[:GITHUB_BODY_LIMIT]
 
 
 def create_issue(repo: str, title: str, body: str, token: str,
@@ -120,19 +116,17 @@ def main(argv=None) -> int:
     for a in ("--run-id", "--run-url", "--outcome"):
         b.add_argument(a, required=True)
     b.add_argument("--report", type=Path, required=True)
-    b.add_argument("--report-claude", type=Path, required=True)
     d = sub.add_parser("deliver")
     for a in ("--repo", "--title", "--run-id", "--run-url", "--outcome"):
         d.add_argument(a, required=True)
     d.add_argument("--report", type=Path, required=True)
-    d.add_argument("--report-claude", type=Path, required=True)
     a = p.parse_args(argv)
     if a.cmd == "deliver":
         token = os.environ.get("GH_TOKEN", "")
         if not token:
             print("::error::GH_TOKEN is empty: the undelivered analysis cannot be opened as an issue")
             return 1
-        body = issue_body(a.run_id, a.run_url, a.outcome, a.report, a.report_claude)
+        body = issue_body(a.run_id, a.run_url, a.outcome, a.report)
         try:
             url = create_issue(a.repo, a.title, body, token)
         except Exception as e:  # noqa: BLE001 -- any failure means not delivered
@@ -148,7 +142,7 @@ def main(argv=None) -> int:
                 f.write(summary(outcome, text))
         print(f"{MARK} outcome={outcome}")
         return 0
-    sys.stdout.write(issue_body(a.run_id, a.run_url, a.outcome, a.report, a.report_claude))
+    sys.stdout.write(issue_body(a.run_id, a.run_url, a.outcome, a.report))
     return 0
 
 
