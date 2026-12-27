@@ -9,10 +9,14 @@
     ],
     "token_context": "\\bpip3?\\s+install\\b"
   },
+  "num_predict_note": "Raised from the 8192 default (model-testing#145). At 8192, in the 2026-12-06 to 12-23 sweeps, the longest finished run used 8163 tokens and 10 of 41 runs were cut off, across 5 models. Do not compare results across the change.",
   "payload": {
     "model": "REPLACED_BY_RUNNER",
     "stream": false,
     "temperature": 0.1,
+    "options": {
+      "num_predict": 16384
+    },
     "messages": [
       {
         "role": "user",

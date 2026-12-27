@@ -211,3 +211,40 @@ def test_run_once_reports_surgical_edit_violations_as_schema_violations(monkeypa
 def test_surgical_edit_group_selects_exactly_these_payloads():
     got = sorted(s["name"] for s in run_benchmark.load_payloads("surgical_edit"))
     assert got == [f"surgical_edit_{n}" for n in NAMES]
+
+
+# ---------------------------------------- the cap these payloads run under
+
+def sent_payload(monkeypatch, name):
+    """The request run_once really sends for this payload."""
+    sent = {}
+
+    def fake_chat(url, payload):
+        sent.update(payload)
+        return {"message": {"content": ""}, "eval_count": 1}
+    monkeypatch.setattr(run_benchmark, "ollama_chat", fake_chat)
+    run_benchmark.run_once(spec(name), "http://ollama.invalid", "m")
+    return sent
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_thinking_model_has_room_to_finish(monkeypatch, name):
+    """model-testing#145 AC3. 8192 is not enough: in the 2026-12-06..23 sweeps
+    at that cap, 16 of 123 surgical_edit runs stopped at done_reason=length
+    (10 of 41 on open_terminal_constraint, across 5 models), and the longest
+    run that finished used 8163 tokens. 16384 is twice that."""
+    assert sent_payload(monkeypatch, name)["options"]["num_predict"] >= 16384
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("warmup_tps,answer_tps", [
+    (None, 8.4),  # gemma4:31b, the slowest of the 2026-10-30 sweep (#139)
+    (7.7, 7.4),   # Muse-Glimmer-1.5-30B Q8_0, run 51076156663
+    (8.1, 7.5),   # qwen-concept-27b Q8_0, run 50992439388
+])
+def test_the_token_cap_binds_before_the_timeout(monkeypatch, name, warmup_tps, answer_tps):
+    """AC1's rule at this cap, at recorded speeds. The timeout is sized from
+    the warmup rate, which is faster than the rate deep into an answer."""
+    p = sent_payload(monkeypatch, name)
+    cap = p["options"]["num_predict"]
+    assert cap / answer_tps < run_benchmark.http_timeout_for(p, eval_tps=warmup_tps)
