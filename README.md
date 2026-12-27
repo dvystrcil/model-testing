@@ -19,7 +19,6 @@ model-testing/
 │   └── analyze.py          # AI-powered summary using qwen3.6:35b
 ├── bin/
 │   ├── toolcall-regress.py # Fixed tool-call probe for ollama upgrades (homelab#1205)
-│   ├── toolcall-health.py  # Daily real-use tool-call outcomes from Open WebUI
 │   └── rolling-issue.py    # One rolling GitHub issue per alert lane
 ├── tests/                  # Unit tests (hermetic: no ollama, no network)
 ├── .github/
@@ -175,8 +174,7 @@ All run on `model-testing-runner`, an ARC runner co-located with Ollama on the h
 | Workflow | Trigger | GPU | What it does |
 |---|---|---|---|
 | `model-sweep` | manual only | yes, hours | models.yaml × every payload. Runs **queue** (group `model-sweep`) and are never cancelled mid-flight: killing a sweep has wedged max-01. Auto-on-push was removed 2026-05-15. Artifacts kept 30 days; `run-*` dirs on the PVC pruned after 30. A sweep dispatched without a tracking issue posts its report as a comment on one rolling issue (label `sweep-reports`); a failed sweep or a failed webhook opens its own issue. |
-| `toolcall-health` | daily 14:30 UTC | **none** | `bin/toolcall-health.py`: real Open WebUI tool-call outcomes over 7 days, classed as unknown tool / bad args / tool-side error. Breach (>10% model-attributable failures, ≥10 calls) or an unreadable export opens one rolling homelab issue (label `toolcall-health`); a healthy window closes it. |
 | `toolcall-probe-on-upgrade` | hourly version check | ~15 min, **only when the ollama version changes** | `bin/toolcall-regress.py` on the new version, compared with the previous version's result (kept in `toolcall-probe/` on the PVC). Shares the `model-sweep` queue. Any parser 500, unknown tool or KV bleed, or a model's ok count dropping by ≥2, opens a rolling homelab issue (label `toolcall-probe`). |
 | `candidate-discovery` | weekly | pre-flight loads | finds new candidate models, opens a PR |
 
-The two `toolcall-*` workflows are homelab#1205 AC5: the tool-call regression that went 0% → 100% failing on ollama 0.33 for four days with nothing detecting it. A red scheduled run notifies nobody here, so both raise a GitHub issue instead of relying on the run status.
+`toolcall-probe-on-upgrade` is homelab#1205 AC5: the tool-call regression that went 0% → 100% failing on ollama 0.33 for four days with nothing detecting it. A red scheduled run notifies nobody here, so it raises a GitHub issue instead of relying on the run status. Tool calls in real use were checked daily from here too (`toolcall-health`, Open WebUI's chat export) until December 2026; Prometheus alerts on TinyWebUI's own data replaced that (homelab#3256).
