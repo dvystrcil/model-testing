@@ -81,19 +81,17 @@ class TestSummary(unittest.TestCase):
 
 
 class TestBody(unittest.TestCase):
-    def test_body_carries_both_reports_and_fits_githubs_limit(self):
+    def test_body_carries_the_report_and_fits_githubs_limit(self):
         d = Path(tempfile.mkdtemp())
-        (d / "r.md").write_text("LOCAL " + "x" * 50000)
-        (d / "c.md").write_text("CLAUDE " + "y" * 50000)
-        body = sd.issue_body("31529368759", "https://run", "orphan", d / "r.md", d / "c.md")
+        (d / "r.md").write_text("LOCAL " + "x" * 70000)
+        body = sd.issue_body("31529368759", "https://run", "orphan", d / "r.md")
         self.assertLessEqual(len(body), sd.GITHUB_BODY_LIMIT)
         self.assertIn("LOCAL", body)
-        self.assertIn("CLAUDE", body)
         self.assertIn("truncated", body)
         self.assertIn("https://run", body)
 
-    def test_missing_reports_still_make_a_body(self):
-        body = sd.issue_body("1", "https://run", "webhook_failed", Path("/nope/a"), Path("/nope/b"))
+    def test_a_missing_report_still_make_a_body(self):
+        body = sd.issue_body("1", "https://run", "webhook_failed", Path("/nope/a"))
         self.assertIn("no report", body.lower())
 
 
@@ -165,7 +163,7 @@ class TestDeliver(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             rc = sd.main(["deliver", "--repo", "o/r", "--title", "T", "--run-id", "1",
                           "--run-url", "u", "--outcome", "orphan",
-                          "--report", "/nonexistent", "--report-claude", "/nonexistent"])
+                          "--report", "/nonexistent"])
         self.assertEqual(rc, 1)
 
 class TestWiring(unittest.TestCase):

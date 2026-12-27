@@ -22,8 +22,7 @@ ANALYSIS_MODEL = "qwen3.6:35b"
 # so even a single-payload sweep result with ~8K tokens of structured
 # input can take 5-15 min. Sweep #44 (2026-06-01) tripped the prior
 # 5-min cap; same root cause as the n8n weekly_stack_summary timeout
-# fix in n8n-workflow#72. 30 min matches the headroom Claude-side
-# (analyze_claude.py) uses on the slow-but-rare path.
+# fix in n8n-workflow#72.
 HTTP_TIMEOUT = 1800
 
 
@@ -624,8 +623,7 @@ def recommendation_fatal(v: dict[str, list[str]]) -> bool:
 
 
 def safety_gate_report(analysis: str, results: list[dict], known: list[str]):
-    """(marker, banner, computed_md, fatal) for a finished analysis. Shared by
-    analyze.py and analyze_claude.py so both summarisers are held to it."""
+    """(marker, banner, computed_md, fatal) for a finished analysis. """
     v = recommendation_verdict(analysis, results, known)
     banner = ""
     if v["contradiction"]:
@@ -934,7 +932,7 @@ def load_results(*paths: Path) -> tuple[dict | None, list[dict], list[dict]]:
     """Metadata, scored standard rows, agentic rows.
 
     Timed-out rows (model-testing#176) are left out: they carry no scores,
-    and the table, the safety gate and analyze_claude.py all read a score
+    and the table and the safety gate both read a score
     off every row they are given. load_timed_out returns them.
     """
     rows = _read_rows(*paths)

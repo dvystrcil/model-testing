@@ -2,10 +2,8 @@
 """The analyze job must be runnable against an EXISTING sweep's results.
 
 Runs 33293895544 and 33472730762 both failed at the analyze step. Their raw
-data survived intact on the PVC — 236 and 246 result rows — but the Claude
-summary step runs *after* the assert that failed, so it was skipped in both.
-Two consecutive sweeps, ~22h of GPU time, and the A3 paired-data row of
-homelab#292 is still empty.
+data survived intact on the PVC — 236 and 246 result rows — but the steps after
+the assert that failed never ran. Two consecutive sweeps, ~22h of GPU time.
 
 `gh run rerun` cannot recover it: a re-run pins to the original commit, so it
 re-runs the same broken gate. Without a way to point the analyze job at an
@@ -111,13 +109,6 @@ class HistoryMustNotBeOverwrittenTest(unittest.TestCase):
         self.assertIn("REANALYZE", body,
                       "the write-back must branch on re-analyze mode")
 
-    def test_the_claude_report_IS_written_to_the_original_run(self):
-        """The one file that must land in the old directory — it is the
-        thing being recovered, and it never existed there."""
-        body = step_named("Analyze results (Claude")["run"]
-        self.assertIn("report-claude.md", body)
-        self.assertIn("SWEEP_RUN_ID", body)
-
 
 class TheCoverageGateMustStayHonestTest(unittest.TestCase):
     """A re-analysis genuinely cannot reconstruct what was EXPECTED.
@@ -132,8 +123,8 @@ class TheCoverageGateMustStayHonestTest(unittest.TestCase):
     the exact defect ANALYZE-CELLS exists to catch.
 
     So a re-analysis reports coverage UNKNOWN and says so. The original run
-    already published its coverage verdict; this mode is for recovering the
-    Claude summary, not for re-litigating completeness.
+    already published its coverage verdict; this mode is for giving
+    the sweep a new report, not for re-litigating completeness.
     """
 
     def test_unknown_coverage_is_still_fatal_for_a_normal_sweep(self):
