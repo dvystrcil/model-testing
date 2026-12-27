@@ -6,7 +6,7 @@ A lane that only ever opens issues turns perfect detection into noise, so a
 healthy result closes what is open. A red scheduled GitHub Actions run
 notifies nobody in this homelab -- the issue IS the alert.
 
-  GH_TOKEN=... bin/rolling-issue.py --repo dvystrcil/homelab --lane toolcall-health \\
+  GH_TOKEN=... bin/rolling-issue.py --repo dvystrcil/homelab --lane toolcall-probe \\
       --title "Tool-call health: ..." --body-file body.md --breached yes|no
 
 With --comment-file the lane collects reports instead: the file is posted as a
