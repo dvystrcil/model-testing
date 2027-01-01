@@ -141,6 +141,17 @@ python benchmarks/run_benchmark.py --backend openai --ollama http://localhost:80
   them in.
 - These runs never use the CI results cache, because its key names the Ollama version.
 
+### Measure speed at long prompts
+
+The payloads are all short. `context_speed.py` measures prompt and generation speed at 1k to 55k
+tokens, with a new prompt per request so that no prompt cache can help. It refuses a reply that reused
+a cache.
+
+```bash
+python benchmarks/context_speed.py --url http://localhost:8000 --backend openai \
+  --model qwen4-35b-a3b --out radiance.jsonl
+```
+
 ### Run with act (mirrors CI exactly)
 
 ```bash
