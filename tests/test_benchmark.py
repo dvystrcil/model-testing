@@ -557,7 +557,8 @@ def test_per_run_entries_carry_every_field_and_total_duration_has_an_sd(monkeypa
     row = _run_cell(monkeypatch, [_fake_run(td=2 * 10**9), _fake_run(td=4 * 10**9)])
     assert set(row["per_run"][0]) == {"schema_violations", "forbidden_violations",
                                       "hits", "done_reason", "eval_count",
-                                      "eval_duration", "total_duration"}
+                                      "eval_duration", "total_duration",
+                                      "prompt_eval_count", "prompt_eval_duration"}
     assert row["total_duration_sd"] == round(rb.stddev([2 * 10**9, 4 * 10**9]))
     assert row["total_duration_sd"] > 0
 
