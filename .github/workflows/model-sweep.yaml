@@ -40,6 +40,15 @@ on:
         type: boolean
         required: false
         default: false
+      backend:
+        description: 'Server under test. radiance and llama-server need `model`, must already be running, and skip the results cache (homelab#3070 AC3).'
+        type: choice
+        options:
+          - ollama
+          - radiance
+          - llama-server
+        required: false
+        default: ollama
 
 # Single-sweep mutex: queue subsequent runs instead of cancelling the
 # in-progress one. gfx1151 ollama wedge fear (project_ollama_wedge_mode):
@@ -53,6 +62,8 @@ concurrency:
 
 env:
   RESULTS_BASE: /mnt/benchmark-results
+  # '' when a dispatch omits it (resweep-on-upgrade.yaml), which means ollama.
+  BACKEND: ${{ github.event.inputs.backend || 'ollama' }}
 
 permissions:
   contents: read
@@ -143,8 +154,10 @@ jobs:
       # on 2026-06-02) silently re-serves prior results because nothing in the
       # workflow inputs changed. Regression-tested by
       # .github/workflows/test-cache.yaml::verify-version-bump-misses.
+      # The key names the OLLAMA version, so only Ollama runs may use the cache.
       - name: Probe ollama version
         id: ollama
+        if: env.BACKEND == 'ollama'
         env:
           OLLAMA_URL: http://ollama.ollama.svc.cluster.local
         run: |
@@ -158,6 +171,7 @@ jobs:
 
       - name: Generate cache key
         id: cache-key
+        if: env.BACKEND == 'ollama'
         env:
           OLLAMA_VERSION: ${{ steps.ollama.outputs.version }}
           # A string here ("true"/"false"); '' when a dispatch omits it.
@@ -209,6 +223,7 @@ jobs:
 
       - name: Restore cached results
         id: cache-restore
+        if: env.BACKEND == 'ollama'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: benchmarks/results/
@@ -271,7 +286,16 @@ jobs:
           # Free text: passed through env, never interpolated into the shell.
           TEMPERATURE: ${{ github.event.inputs.temperature }}
         run: |
-          ARGS=(--ollama "$OLLAMA_URL"
+          BACKEND="${BACKEND:-ollama}"
+          BACKEND_ARGS=()
+          case "$BACKEND" in
+            ollama) ;;
+            radiance) OLLAMA_URL=http://radiance.ollama.svc.cluster.local ;;
+            llama-server) OLLAMA_URL=http://llama-server.ollama.svc.cluster.local ;;
+            *) echo "::error::unknown backend '$BACKEND'"; exit 1 ;;
+          esac
+          if [ "$BACKEND" != "ollama" ]; then BACKEND_ARGS=(--backend openai); fi
+          ARGS=(--ollama "$OLLAMA_URL" "${BACKEND_ARGS[@]}"
                 --payload "${{ matrix.payload }}"
                 --runs "${{ github.event.inputs.runs || '3' }}")
           [ -n "${{ github.event.inputs.model }}" ] && \
@@ -314,6 +338,7 @@ jobs:
 
       - name: Save results to cache
         if: >-
+          env.BACKEND == 'ollama' &&
           steps.cache-restore.outputs.cache-hit != 'true' &&
           steps.complete.outputs.cacheable == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -325,6 +350,7 @@ jobs:
       # otherwise a mystery with no message anywhere.
       - name: Explain why nothing was cached
         if: >-
+          env.BACKEND == 'ollama' &&
           steps.cache-restore.outputs.cache-hit != 'true' &&
           steps.complete.outputs.cacheable != 'true'
         run: |

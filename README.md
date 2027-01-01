@@ -122,6 +122,25 @@ python benchmarks/run_benchmark.py --no-warmup
 python benchmarks/run_benchmark.py --dry-run
 ```
 
+### Compare another server with Ollama
+
+`--backend openai` sends the same payloads to `/v1/chat/completions`, for Radiance or llama-server
+([homelab#3070](https://github.com/dvystrcil/homelab/issues/3070) AC3). In CI, set the `backend` input
+of `model-sweep`.
+
+```bash
+python benchmarks/run_benchmark.py --backend openai --ollama http://localhost:8000 \
+  --model qwen4:35b-a3b --payload schema_adherence --runs 3
+```
+
+- The server must already be running, and must serve the name given in `--model`.
+- Only settings Ollama acts on are sent. Most payload files set a top-level `temperature`, which
+  Ollama's `/api/chat` ignores, so it is not sent to the other servers either.
+- Cold-load time is not measured: these servers load at start-up. Read it from their log.
+- Compare prompt speed on `per_run[0]`. Later runs can hit the prompt cache, and `prompt_tps` averages
+  them in.
+- These runs never use the CI results cache, because its key names the Ollama version.
+
 ### Run with act (mirrors CI exactly)
 
 ```bash
@@ -159,6 +178,7 @@ Every result row embeds the environment it was captured in:
 | Field | What it tracks |
 |-------|---------------|
 | `ollama_version` | Ollama release — upgrades often affect token speed and model behavior |
+| `backend` | `ollama`, or `openai` for Radiance / llama-server (`ollama_url` says which) |
 | `hostname` | Node where the sweep ran — useful if you move hardware |
 | `git_commit` | Payload version — if you change a payload, old results used a different prompt |
 | `git_dirty` | True if the repo had uncommitted changes when the sweep ran (results may not be reproducible) |

@@ -166,6 +166,7 @@ def num_predict_overrides(specs: list[dict]) -> dict[str, int]:
 def collect_metadata(ollama_url: str, specs: list[dict] | None = None) -> dict:
     meta: dict = {
         "ollama_url": ollama_url,
+        "backend": BACKEND,
         "ollama_version": "unknown",
         "hostname": socket.gethostname(),
         "git_commit": "unknown",
@@ -209,6 +210,14 @@ def available_models(ollama_url: str) -> set[str] | None:
     None is not an empty set: an unreachable ollama must not read as "no
     models installed", which would fail every sweep for the wrong reason.
     """
+    if BACKEND == "openai":
+        try:
+            req = urllib.request.Request(f"{ollama_url.rstrip('/')}/v1/models")
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+        except Exception:                          # noqa: BLE001 - reported below
+            return None
+        return {m.get("id", "") for m in data.get("data", [])}
     try:
         req = urllib.request.Request(f"{ollama_url.rstrip('/')}/api/tags")
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -331,7 +340,123 @@ def apply_temperature_override(specs: list, temperature: float) -> None:
             spec["payload"]["temperature"] = temperature
 
 
+# "ollama" (native /api/chat) or "openai" (/v1/chat/completions on Radiance or
+# llama-server, homelab#3070 AC3). Set once by main(); ollama_chat() is the only
+# place that talks to a model, so nothing above it knows which server answered.
+BACKEND = "ollama"
+
+# Ollama option -> OpenAI-style field. Both servers accept these names.
+OPENAI_OPTIONS = {
+    "num_predict": "max_tokens", "temperature": "temperature", "top_p": "top_p",
+    "top_k": "top_k", "min_p": "min_p", "seed": "seed", "stop": "stop",
+    "repeat_penalty": "repeat_penalty", "presence_penalty": "presence_penalty",
+    "frequency_penalty": "frequency_penalty",
+}
+# Set when those servers start, not per request.
+SERVER_SIDE_OPTIONS = {"num_gpu", "num_ctx"}
+
+
+def openai_messages(messages: list[dict]) -> list[dict]:
+    """Ollama chat history as OpenAI's: call ids, and arguments as a string."""
+    out, pending, n = [], [], 0
+    for m in messages:
+        m = dict(m)
+        if m.get("tool_calls"):
+            calls, pending = [], []
+            for tc in m["tool_calls"]:
+                fn = tc.get("function", {})
+                args = fn.get("arguments", {})
+                cid = f"call_{n}"
+                n += 1
+                pending.append(cid)
+                calls.append({"id": cid, "type": "function", "function": {
+                    "name": fn.get("name", ""),
+                    "arguments": args if isinstance(args, str) else json.dumps(args)}})
+            m["tool_calls"] = calls
+        elif m.get("role") == "tool" and pending:
+            m["tool_call_id"] = pending.pop(0)      # results follow call order
+        out.append(m)
+    return out
+
+
+def openai_request(payload: dict) -> dict:
+    """The /v1/chat/completions body for an Ollama /api/chat payload.
+
+    Only what Ollama ACTS on is carried over. Its ChatRequest has no top-level
+    `temperature`, so the one in most payload files never applied; sending it
+    to the other servers alone would compare different sampling. An option with
+    no mapping raises for the same reason.
+    """
+    body = {"model": payload["model"], "stream": False,
+            "messages": openai_messages(payload.get("messages", []))}
+    for k, v in (payload.get("options") or {}).items():
+        if k in OPENAI_OPTIONS:
+            body[OPENAI_OPTIONS[k]] = v
+        elif k not in SERVER_SIDE_OPTIONS:
+            raise ValueError(f"option {k!r} has no OpenAI mapping; the backends "
+                             f"would not get the same request")
+    if payload.get("tools"):
+        body["tools"] = payload["tools"]
+    think = payload.get("think")
+    if isinstance(think, bool):
+        body["chat_template_kwargs"] = {"enable_thinking": think}
+    elif think is not None:
+        body["reasoning_effort"] = think
+    fmt = payload.get("format")
+    if fmt == "json":
+        body["response_format"] = {"type": "json_object"}
+    elif fmt:
+        body["response_format"] = {"type": "json_schema",
+                                   "json_schema": {"name": "reply", "schema": fmt}}
+    return body
+
+
+def ollama_reply(resp: dict, elapsed_s: float) -> dict:
+    """An OpenAI-style reply in the shape of Ollama's, durations in ns."""
+    t = resp.get("timings") or {}
+    missing = [k for k in ("prompt_n", "prompt_ms", "predicted_n", "predicted_ms")
+               if t.get(k) is None]
+    if missing:
+        raise ValueError(f"reply has no timings for {missing}: refusing to record "
+                         f"a speed of 0")
+    choice = resp["choices"][0]
+    msg = choice["message"]
+    out = {"role": "assistant", "content": msg.get("content") or "",
+           "thinking": msg.get("reasoning_content") or ""}
+    if msg.get("tool_calls"):
+        out["tool_calls"] = [
+            {"function": {"name": c["function"]["name"],
+                          "arguments": json.loads(c["function"].get("arguments") or "{}")}}
+            for c in msg["tool_calls"]]
+    return {
+        "message": out,
+        "done_reason": choice.get("finish_reason") or "",
+        # Tokens PROCESSED, which is what prompt_ms timed. usage.prompt_tokens
+        # also counts cached ones.
+        "prompt_eval_count": t["prompt_n"],
+        "prompt_eval_duration": round(t["prompt_ms"] * 1e6),
+        "eval_count": t["predicted_n"],
+        "eval_duration": round(t["predicted_ms"] * 1e6),
+        "total_duration": round(elapsed_s * 1e9),
+    }
+
+
+def openai_chat(url: str, payload: dict) -> dict:
+    req = urllib.request.Request(
+        f"{url.rstrip('/')}/v1/chat/completions",
+        data=json.dumps(openai_request(payload)).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    t0 = time.monotonic()
+    with urllib.request.urlopen(req, timeout=http_timeout_for(payload)) as r:
+        resp = json.loads(r.read())
+    return ollama_reply(resp, time.monotonic() - t0)
+
+
 def ollama_chat(ollama_url: str, payload: dict) -> dict:
+    if BACKEND == "openai":
+        return openai_chat(ollama_url, payload)
     body = json.dumps(payload).encode()
     req = urllib.request.Request(
         f"{ollama_url}/api/chat",
@@ -1968,6 +2093,8 @@ def run_one(spec: dict, ollama_url: str, model: str, runs: int,
             "forbidden_violations": list(r["violations"]),
             "hits": list(r["hits"]),
             "done_reason": r.get("dr", ""),
+            "prompt_eval_count": r["pec"],
+            "prompt_eval_duration": r["ped"],
             "eval_count": r["ec"],
             "eval_duration": r["ed"],
             "total_duration": r["td"],
@@ -2120,9 +2247,13 @@ def print_summary(results: list[dict]) -> None:
 
 
 def main():
+    global BACKEND
     p = argparse.ArgumentParser(description="Model sweep benchmark runner")
     p.add_argument("--payload", default="all",          help="Payload name or 'all'")
-    p.add_argument("--ollama",  default=DEFAULT_OLLAMA, help="Ollama base URL")
+    p.add_argument("--ollama",  default=DEFAULT_OLLAMA, help="Base URL of the server (any --backend)")
+    p.add_argument("--backend", choices=("ollama", "openai"), default="ollama",
+                   help="'openai' posts the same payloads to /v1/chat/completions, for Radiance or "
+                        "llama-server (needs --model; no pull, no eviction, no cold-load time)")
     p.add_argument("--model",   default=None,           help="Single model override (default: all from models.yaml)")
     p.add_argument("--runs",    type=int, default=1,    help="Runs per model/payload pair")
     p.add_argument("--snippet-len", type=int, default=300, help="Response snippet length in results (0=omit)")
@@ -2140,6 +2271,9 @@ def main():
                         "Path is relative to repo root or absolute. When unset, writes to "
                         "benchmarks/results/ as a staging area (the 'explore then promote' workflow).")
     args = p.parse_args()
+    BACKEND = args.backend
+    if BACKEND == "openai" and not args.model:
+        p.error("--backend openai needs --model: models.yaml lists Ollama tags")
 
     models = [args.model] if args.model else load_models(MODELS_FILE)
 
@@ -2157,11 +2291,15 @@ def main():
     # mode that could not.
     present = None if args.dry_run else available_models(args.ollama)
     if not args.dry_run and present is None:
-        print(f"ERROR: could not reach {args.ollama}/api/tags — refusing to "
+        print(f"ERROR: could not list models at {args.ollama} — refusing to "
               f"start a sweep without knowing which models are loaded",
               file=sys.stderr)
         sys.exit(1)
     absent = [] if args.dry_run else missing_models(models, present or set())
+    if absent and BACKEND == "openai":
+        print(f"ERROR: {args.ollama} does not serve {', '.join(absent)} "
+              f"(it serves: {', '.join(sorted(present)) or 'nothing'})", file=sys.stderr)
+        sys.exit(1)
     if absent:
         info(f"[preflight] not loaded: {', '.join(absent)} — pulling")
         failed = []
@@ -2255,7 +2393,14 @@ def main():
             # Empty VRAM first so the warmup below measures a genuine cold
             # load. Disk is untouched: the weights stay pulled, only the
             # memory residency is dropped.
-            evicted_ok, evicted = evict_all(args.ollama)
+            # The other servers load at start-up and have no unload call, so
+            # their warmup is never a cold load: read that from their log.
+            if BACKEND == "openai":
+                info("backend=openai: model already loaded; the warmup's "
+                     "cold_load figure is NOT a cold load")
+                evicted_ok, evicted = True, []
+            else:
+                evicted_ok, evicted = evict_all(args.ollama)
             if not evicted_ok:
                 # Not fatal, but must not pass silently — the load time about
                 # to be recorded may be a warm one, and a warm number sitting
