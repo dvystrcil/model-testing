@@ -1,0 +1,26 @@
+topic: task-model
+date: 2027-01-01
+slug: log-triage-qwen4
+title: Log Analysis Agent triage replay — qwen4:35b-a3b drops real problems that qwen3.6:35b files
+trigger: decide whether the log triage job can move from qwen3.6 to qwen4 (n8n-workflow#552)
+method: on-demand payload log_triage_replay, 31 redacted real runs × 3 passes × 2 models, native /api/chat, think false, temperature 0.1, bars written before the run
+hardware: gfx1151 (Strix Halo), in-cluster ollama
+models:
+  - qwen3.6:35b
+  - qwen4:35b-a3b
+payloads:
+  - log_triage_replay
+outcome:
+  winner: "qwen3.6:35b"
+  evidence:
+    - "real problems missed: ac qwen3.6 0/27, qwen4 4/27; adjudicated 0/42 vs 7/42"
+    - "NOISE runs filed: ac qwen3.6 45/54, qwen4 36/54; adjudicated 21/27 vs 15/27"
+    - "missing or invalid JSON: 0/93 each"
+    - "wall time median: qwen3.6 9.5 s, qwen4 9.0 s"
+  action_taken: []
+raw_artifacts:
+  - raw/qwen3.6-35b.jsonl
+  - raw/qwen4-35b-a3b.jsonl
+links:
+  related_issues: []
+  related_commits: []
