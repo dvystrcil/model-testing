@@ -4,8 +4,34 @@ Date: 2027-01-01 (calls made 18:04–18:36 PST).
 Payload: [`log_triage_replay`](../../../payloads/log_triage_replay.json). Cases, labels and their bias are described in the
 [2026-11-19 report](../2026-11-19-log-triage-replay/README.md).
 
-**Result.** qwen4 is not a replacement for qwen3.6 in this job. It dropped real
-problems as NOISE that qwen3.6 filed every time. It also filed less noise.
+**Result.** By the bars below, qwen4 did not pass. **Correction, 2027-01-02: do
+not read that as "qwen4 is worse at triage".** The bars and some labels were
+wrong, see the next section. The counts in the tables are unchanged and use the
+original labels.
+
+## Correction, 2027-01-02
+
+- **Labels.** The models differ on 6 of 31 cases. Checked against how each run
+  was resolved, 5 of the 6 were harmless. 2026-10-15T04 and 2026-10-18T04 carry
+  the adjudicated label WARNING and should be NOISE; 2026-11-19T02 had no label
+  and was harmless. 2026-10-18T04 and 2026-10-24T04 hold the same
+  detached-volume line with opposite labels. With these labels, per pass on
+  Ollama: qwen3.6 misses 0 of 12 and files 10 of 12 harmless runs; qwen4 misses
+  1 of 12 and files 6 of 12.
+- **Bar 1.** It counts only missed problems. Always answering WARNING meets it.
+- **The one real miss, 2026-10-21T04.** The prompt cuts the log line before the
+  error text. With an error text added (three versions, 5 tries each), qwen4
+  answered WARNING in 15 of 15, against 0 of 5 on the cut line. qwen3.6 answered
+  WARNING every time, with or without it. One version is rebuilt, two are error
+  texts from a later event.
+- **Settings.** Thinking low or high, `presence_penalty` 1.5 and two other
+  example answers in the prompt did not make qwen4 catch the cut line (one pass
+  each). With a NOISE example, qwen3.6 dropped three real cases.
+
+The labels were corrected after the answers were known, and only where the
+models differ. This explains the gap; it is not a pass. A verdict needs new
+cases, labelled before the run. The raw answers of these extra runs are not in
+this folder.
 
 Three passes of 31 cases per model, sequential, `think: false`, temperature 0.1.
 Counts are calls. Reproduce with `python3 count.py raw 3`.
