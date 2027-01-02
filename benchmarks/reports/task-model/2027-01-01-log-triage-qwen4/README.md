@@ -14,8 +14,28 @@ Counts are calls. Reproduce with `python3 count.py raw 3`.
 |---|---|---|---|---|---|---|
 | qwen3.6:35b | **0/27** | **0/42** | 45/54 | 21/27 | 0/93 | 9.5 s |
 | qwen4:35b-a3b | **4/27** | **7/42** | 36/54 | 15/27 | 0/93 | 9.0 s |
+| qwen4-35b-a3b on Radiance | **4/27** | **7/42** | 39/54 | 18/27 | 0/93 | 7.6 s |
+| qwen4-35b-a3b-iq4r on Radiance | **1/27** | **4/42** | 39/54 | 18/27 | 1/93 | 5.7 s |
 
-## Bars, written before the run
+## Second try: qwen4 on Radiance
+
+Run the same evening (21:04–21:29 PST) against Radiance 2.14.0, same requests and
+bars, through `--backend openai`. Two versions of the model:
+
+- `qwen4-35b-a3b`: converted from Ollama's file. The experts are quantised a
+  second time (about 12–13 % mean error against Ollama's weights), MTP drafter.
+- `qwen4-35b-a3b-iq4r`: the Radiance author's calibrated file, DFlash2 drafter.
+
+Both use an int8 KV cache (Ollama: q4_0) and a 65,536 context. Neither meets
+bar 1. The converted file misses the same number of calls in the same three
+cases as on Ollama, so the engine is not the cause. `iq4r` is closer: it misses
+2026-10-15 in 3 of 3 and 2026-10-21 in 1 of 3. The label of 2026-10-15 is
+disputed (AC says NOISE, adjudicated says WARNING).
+
+One other model ran on the same GPU for about 30 s during the first run, so its
+times are an upper bound.
+
+## Bars for qwen4 on Ollama, written before the run
 
 | bar | result |
 |---|---|
@@ -24,7 +44,7 @@ Counts are calls. Reproduce with `python3 count.py raw 3`.
 | 3. at most 2 of 93 answers missing or not valid JSON | met (0) |
 | 4. invented details, two blind judges | not judged: bar 1 already decides |
 
-## The misses
+## The misses on Ollama
 
 | case | label (AC / adjudicated) | qwen4 | what qwen4 wrote |
 |---|---|---|---|
