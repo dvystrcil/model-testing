@@ -56,6 +56,9 @@ OWUI in-chat rendering tools (Inline Visualizer, OpenUI) × local models. Harnes
 Picks for OWUI's `TASK_MODEL` env (handles follow-up suggestions, title
 generation, and similar small background classification calls).
 
+- [2027-01-01 — log-triage-qwen4](task-model/2027-01-01-log-triage-qwen4/README.md)
+  Log Analysis triage replay, 31 real (redacted) runs, 3 passes: `qwen4:35b-a3b` missed 4/27 real problems (AC labels) and 7/42
+  (adjudicated); `qwen3.6:35b` missed **0/27** and **0/42**. qwen4 filed less noise (36/54 vs 45/54). Keep qwen3.6 for this job.
 - [2026-12-17 — claim-grounding-whole-evidence](task-model/2026-12-17-claim-grounding-whole-evidence/README.md)
   Local, not a sweep (homelab#3049 AC1 follow-up): the 942 trimmed decide calls re-run with the whole evidence on max-01's
   llama-server (ubatch 49,152). On the 18 large-evidence answers the qwen4 judge caught 42/87 (22 false alarms); line → decide

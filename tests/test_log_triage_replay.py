@@ -29,6 +29,7 @@ import run_benchmark  # noqa: E402
 PAYLOAD = ROOT / "benchmarks" / "payloads" / "log_triage_replay.json"
 REPORT = ROOT / "benchmarks" / "reports" / "task-model" / "2026-11-19-log-triage-replay"
 RAW = REPORT / "raw"
+REPORT_QWEN4 = REPORT.parent / "2027-01-01-log-triage-qwen4"
 GEMMA, QWEN = "gemma4:26b-a4b-it-qat", "qwen3.6:35b"
 
 
@@ -48,7 +49,7 @@ def baseline(model):
 # either -- is caught the same way.
 
 def private_data_files():
-    return [PAYLOAD, *sorted(REPORT.rglob("*")), ]
+    return [PAYLOAD, *sorted(REPORT.rglob("*")), *sorted(REPORT_QWEN4.rglob("*"))]
 
 
 PRIVATE_PATTERNS = {
@@ -88,6 +89,33 @@ def test_the_guard_covers_the_payload_and_every_report_file():
     assert PAYLOAD in files
     assert {p.name for p in files} >= {"README.md", "meta.yaml",
                                        "gemma4-26b-a4b-it-qat.jsonl", "qwen3.6-35b.jsonl"}
+
+
+def test_the_guard_covers_the_qwen4_report():
+    assert {p.name for p in private_data_files() if REPORT_QWEN4 in p.parents} >= {
+        "README.md", "meta.yaml", "qwen3.6-35b.jsonl", "qwen4-35b-a3b.jsonl"}
+
+
+def _count(folder, reps):
+    import importlib.util
+    m = importlib.util.spec_from_file_location("triage_count", REPORT_QWEN4 / "count.py")
+    mod = importlib.util.module_from_spec(m)
+    m.loader.exec_module(mod)
+    return mod.table(folder, reps)
+
+
+@pytest.mark.parametrize("folder, reps, model, ac, adjudicated, invalid", [
+    # the published table of 2026-11-19: count.py must agree with it
+    (RAW, 2, GEMMA, ([0, 18], [31, 36]), ([1, 28], [14, 18]), 0),
+    (RAW, 2, QWEN, ([0, 18], [30, 36]), ([0, 28], [14, 18]), 1),
+    (REPORT_QWEN4 / "raw", 3, QWEN, ([0, 27], [45, 54]), ([0, 42], [21, 27]), 0),
+    (REPORT_QWEN4 / "raw", 3, "qwen4:35b-a3b", ([4, 27], [36, 54]), ([7, 42], [15, 27]), 0),
+])
+def test_count_reproduces_the_published_tables(folder, reps, model, ac, adjudicated, invalid):
+    row = _count(folder, reps)[model]
+    assert (row["ac"]["real_missed"], row["ac"]["noise_filed"]) == ac
+    assert (row["adjudicated"]["real_missed"], row["adjudicated"]["noise_filed"]) == adjudicated
+    assert (row["missing"], row["invalid"]) == (0, invalid)
 
 
 def test_no_private_identifiers_in_committed_fixtures_results_or_report():
