@@ -93,7 +93,8 @@ def test_the_guard_covers_the_payload_and_every_report_file():
 
 def test_the_guard_covers_the_qwen4_report():
     assert {p.name for p in private_data_files() if REPORT_QWEN4 in p.parents} >= {
-        "README.md", "meta.yaml", "qwen3.6-35b.jsonl", "qwen4-35b-a3b.jsonl"}
+        "README.md", "meta.yaml", "qwen3.6-35b.jsonl", "qwen4-35b-a3b.jsonl",
+        "radiance-qwen4-35b-a3b.jsonl", "radiance-qwen4-35b-a3b-iq4r.jsonl"}
 
 
 def _count(folder, reps):
@@ -110,6 +111,8 @@ def _count(folder, reps):
     (RAW, 2, QWEN, ([0, 18], [30, 36]), ([0, 28], [14, 18]), 1),
     (REPORT_QWEN4 / "raw", 3, QWEN, ([0, 27], [45, 54]), ([0, 42], [21, 27]), 0),
     (REPORT_QWEN4 / "raw", 3, "qwen4:35b-a3b", ([4, 27], [36, 54]), ([7, 42], [15, 27]), 0),
+    (REPORT_QWEN4 / "raw", 3, "qwen4-35b-a3b", ([4, 27], [39, 54]), ([7, 42], [18, 27]), 0),
+    (REPORT_QWEN4 / "raw", 3, "qwen4-35b-a3b-iq4r", ([1, 27], [39, 54]), ([4, 42], [18, 27]), 1),
 ])
 def test_count_reproduces_the_published_tables(folder, reps, model, ac, adjudicated, invalid):
     row = _count(folder, reps)[model]
