@@ -13,6 +13,14 @@ Local models editing real FreeCAD part scripts, run and sliced in the gpu-batch 
   saw the parameter edit's hidden check-margin change 4/4 each, qwen3-coder-next 1/4. Thinking truncated 5/8 feature runs at 32k.
   Only qwen4 read LESSONS.md before editing (3/4). (model-testing#193)
 
+## inference-servers
+
+The same model on different servers: speed, memory, load time and stability.
+
+- [2027-01-02 — qwen4 on Radiance, Ollama and llama-server](inference-servers/2027-01-02-qwen4-radiance-ollama-llama-server/README.md)
+  qwen4:35b-a3b from one GGUF, 35 payloads × 3 runs: median 63.1 / 53.1 / 52.4 tok/s generation, 2,781 / 1,208 / 1,154 tok/s prompt.
+  Radiance with its author's calibrated file: 93.7 tok/s, but a 34 s load. Scores do not rank the servers. (homelab#3070)
+
 ## issue-intake
 
 Idea/todo → GitHub issue on the local model, so issue intake stops costing Claude tokens. Shipped as `homelab/bin/draft-issue.py`; see `homelab/architecture/issue-intake.md`.

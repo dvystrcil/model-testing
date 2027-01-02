@@ -1,0 +1,8 @@
+{"model": "qwen4:35b-a3b", "target_tokens": 1000, "seed": 1001, "prompt_tokens": 1035, "gen_tokens": 256, "prompt_tps": 1276.6, "gen_tps": 64.4, "wall_s": 4.85}
+{"model": "qwen4:35b-a3b", "target_tokens": 1000, "seed": 1002, "prompt_tokens": 1035, "gen_tokens": 256, "prompt_tps": 1276.4, "gen_tps": 65.2, "wall_s": 4.79}
+{"model": "qwen4:35b-a3b", "target_tokens": 8000, "seed": 8001, "prompt_tokens": 8408, "gen_tokens": 256, "prompt_tps": 1208.5, "gen_tps": 58.7, "wall_s": 11.38}
+{"model": "qwen4:35b-a3b", "target_tokens": 8000, "seed": 8002, "prompt_tokens": 8411, "gen_tokens": 256, "prompt_tps": 1211.2, "gen_tps": 58.5, "wall_s": 11.41}
+{"model": "qwen4:35b-a3b", "target_tokens": 30000, "seed": 30001, "prompt_tokens": 32466, "gen_tokens": 256, "prompt_tps": 1105.0, "gen_tps": 47.9, "wall_s": 34.84}
+{"model": "qwen4:35b-a3b", "target_tokens": 30000, "seed": 30002, "prompt_tokens": 32468, "gen_tokens": 256, "prompt_tps": 1103.9, "gen_tps": 50.9, "wall_s": 34.58}
+{"model": "qwen4:35b-a3b", "target_tokens": 55000, "seed": 55001, "prompt_tokens": 60409, "gen_tokens": 256, "prompt_tps": 1048.4, "gen_tps": 48.2, "wall_s": 63.11}
+{"model": "qwen4:35b-a3b", "target_tokens": 55000, "seed": 55002, "prompt_tokens": 60416, "gen_tokens": 256, "prompt_tps": 1046.9, "gen_tps": 49.6, "wall_s": 63.15}

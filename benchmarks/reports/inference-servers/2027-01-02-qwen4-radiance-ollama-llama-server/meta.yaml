@@ -1,0 +1,37 @@
+topic: inference-servers
+date: 2027-01-02
+slug: qwen4-radiance-ollama-llama-server
+title: qwen4:35b-a3b on Radiance, Ollama and llama-server — Radiance fastest, llama-server ties with Ollama
+trigger: decide whether Ollama stays the model server on the Strix Halo node (homelab#3070)
+method: same GGUF on each server, one server loaded at a time, 35 payloads x 3 runs through model-sweep.yaml, context_speed at 1k-60k tokens; side studies of the calibrated file, drafting and the llama.cpp build; then a 48 h run beside normal Ollama traffic
+hardware: gfx1151 (Strix Halo), 128 GB shared memory, in-cluster servers
+models:
+  - qwen4:35b-a3b
+  - qwen4-35b-a3b-iq4r
+servers:
+  - radiance 2.14.0
+  - ollama 0.40.26
+  - llama-server b13681
+payloads:
+  - standard set (35)
+  - context_speed
+outcome:
+  winner: "pending — the decision follows the 48 h run"
+  evidence:
+    - "median generation tok/s: Radiance 63.1, Ollama 53.1, llama-server 52.4; Radiance calibrated 93.7"
+    - "prompt tok/s, first run: Radiance 2781, Ollama 1208, llama-server 1154"
+    - "model load: Radiance 8.5 s, Ollama 10.6 s, llama-server 9.5 s; Radiance calibrated 34 s"
+  action_taken: []
+raw_artifacts:
+  - raw/radiance-converted.jsonl
+  - raw/radiance-calibrated.jsonl
+  - raw/ollama.jsonl
+  - raw/llama-server-v1.2.0.jsonl
+  - raw/llama-server-b13681.jsonl
+  - raw/context-speed/
+  - raw/drafting/
+links:
+  related_issues:
+    - https://github.com/dvystrcil/homelab/issues/3070
+    - https://github.com/dvystrcil/homelab/issues/3049
+  related_commits: []
